@@ -12,6 +12,36 @@ pub(crate) struct VisualLine {
     boundaries: Vec<(usize, usize)>,
 }
 
+impl VisualLine {
+    /// The source byte range and drawn column of each glyph that Ratatui
+    /// draws in its own cell when it renders `text` of this line. `source` is
+    /// the text the layout was built from.
+    ///
+    /// Tabs are left out, because the line draws them as spaces. Ratatui drops
+    /// other control characters, so they are left out and take no column.
+    /// Zero-width glyphs and the soft-break spaces after the last drawn glyph
+    /// take no cell, so they are left out too.
+    pub fn glyphs<'a>(
+        &'a self,
+        source: &'a str,
+    ) -> impl Iterator<Item = (Range<usize>, usize)> + 'a {
+        let mut dropped = 0;
+        self.boundaries.windows(2).filter_map(move |pair| {
+            let bytes = pair[0].0..pair[1].0;
+            let width = pair[1].1 - pair[0].1;
+            let glyph = &source[bytes.clone()];
+            if glyph == "\t" || width == 0 {
+                return None;
+            }
+            if glyph.contains(char::is_control) {
+                dropped += width;
+                return None;
+            }
+            Some((bytes, pair[0].1 - dropped))
+        })
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct TextLayout {
     pub lines: Vec<VisualLine>,
@@ -258,6 +288,22 @@ mod tests {
         let wide = TextLayout::new("abc\n界x", 8);
         assert_eq!(wide.nearest_cursor(1, 1), 4);
         assert_eq!(wide.nearest_cursor(1, 2), 7);
+    }
+
+    #[test]
+    fn glyphs_give_the_source_bytes_and_column_of_each_drawn_cell() {
+        let text = "a\t界 xy\rz";
+        let layout = TextLayout::new(text, 6);
+        assert_eq!(text_rows(&layout), ["a   界", "xy\rz"]);
+        let rows: Vec<Vec<_>> = layout
+            .lines
+            .iter()
+            .map(|line| line.glyphs(text).collect())
+            .collect();
+        // The tab is drawn as spaces, and the soft-break space after `界` takes no cell.
+        assert_eq!(rows[0], [(0..1, 0), (2..5, 4)]);
+        // Ratatui drops `\r`, so `z` is drawn right after `y`.
+        assert_eq!(rows[1], [(6..7, 0), (7..8, 1), (9..10, 2)]);
     }
 
     #[test]

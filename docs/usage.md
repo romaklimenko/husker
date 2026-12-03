@@ -996,6 +996,8 @@ to open it. The mouse wheel moves through the rows. In an editor, click
 a text field to focus it and place the text cursor. Click List to open its picker.
 When the picker is open, clicks and wheel movements outside the popup do
 nothing. Scroll inside the picker to move through its entries.
+To open a web address from a task, see
+[Open web addresses in tasks](#open-web-addresses-in-tasks).
 
 Press F2 to turn mouse capture off when you want to select text with your
 terminal. Press F2 again to restore Husker's mouse navigation.
@@ -1017,6 +1019,126 @@ desktop clipboard is available. On Linux, keep Husker open until you paste.
 Clipboard contents after quitting depend on the desktop's clipboard manager.
 Husker does not forward clipboard contents through SSH to your local terminal.
 For a remote session, use F4 and the local terminal's Copy command.
+
+## Open web addresses in tasks
+
+Husker underlines web addresses in task titles and descriptions. To open
+one in Ghostty on macOS, hold Cmd and click the underlined address. In
+Ghostty on Linux, hold Ctrl and click. In other terminals, use the click
+that opens links there.
+
+Husker underlines addresses in these places:
+
+| Place | Underlined addresses |
+| --- | --- |
+| Task rows in All tasks, list views, History, and Trash | Addresses in the title |
+| The task editor's Title and Description fields | Addresses in the text you see, including changes you haven't saved |
+| The F4 copy view | Addresses in the title and description |
+
+Task rows show only the title. To open an address in a description, press
+Enter on the task to open its editor, or press F4.
+
+Click any underlined part of an address. The whole address opens, even
+when only part of it is visible. For example, in a narrow window a task
+row can end with `https://en.wikipedia.`, and a click there opens
+`https://en.wikipedia.org/wiki/Rust_(programming_language)`. A long
+address that wraps across two rows in Description opens in full from
+either row.
+
+List names, the filter input, the list pickers, and dialogs don't
+underline addresses. Underlining doesn't change your text, and Husker
+saves each address exactly as you typed it. There's no Husker key or
+setting for opening addresses.
+
+### Write addresses that Husker underlines
+
+Start an address with `http://` or `https://`. Capital letters work too,
+as in `HTTPS://Example.com/Page`. Husker doesn't underline an address
+without that start, such as `www.example.com`. Other kinds of address,
+such as `mailto:anna@example.com`, aren't underlined either. Write
+`https://www.example.com` if you want to open the site from Husker.
+
+An address ends at the first space or line break. It also ends before
+`<`, `>`, `"`, or a backtick. For example, Husker opens
+`https://example.com` from both `<https://example.com>` and
+`"https://example.com"`.
+
+Punctuation right after an address usually belongs to your sentence, so
+Husker leaves it out. These characters are left out at the end of an
+address: `.` `,` `:` `;` `!` `?` `'` `*`. A closing `)`, `]`, or `}` at
+the end is left out too, unless the address contains the matching
+opening bracket.
+
+| You write | Husker opens |
+| --- | --- |
+| `(see https://example.com/a.)` | `https://example.com/a` |
+| `Read https://en.wikipedia.org/wiki/Rust_(programming_language), then decide` | `https://en.wikipedia.org/wiki/Rust_(programming_language)` |
+| `Order at https://example.com/b!` | `https://example.com/b` |
+
+Addresses with letters such as `æ`, `ø`, and `å` open as well, for
+example `https://da.wikipedia.org/wiki/Æble`.
+
+An address can't start right after a letter or digit. In
+`xhttps://example.com`, Husker finds no address.
+
+### Open addresses inside tmux
+
+tmux passes addresses on to your terminal only when tmux is version 3.4
+or newer and knows that your terminal supports hyperlinks. To check and
+set this up:
+
+1. Run `tmux -V`. It prints the version, such as `tmux 3.8`. If the
+   version is older than 3.4, update tmux first.
+2. Inside tmux, run this command:
+
+   ```text
+   tmux display -p '#{client_termname} #{client_termfeatures}'
+   ```
+
+   The output starts with your terminal's type, followed by the features
+   tmux uses for it. For example, in Ghostty:
+
+   ```text
+   xterm-ghostty 256,bpaste,ccolour,clipboard,hyperlinks,cstyle,extkeys,...
+   ```
+
+   If the list contains `hyperlinks`, you're done.
+3. If `hyperlinks` is missing, add this line to your tmux configuration
+   file, usually `~/.tmux.conf`. Replace `xterm-ghostty` with the first
+   word of the output from step 2.
+
+   ```text
+   set -as terminal-features ",xterm-ghostty:hyperlinks"
+   ```
+
+4. Reload the configuration file:
+
+   ```text
+   tmux source-file ~/.tmux.conf
+   ```
+
+5. Press Ctrl+B and then `d` to detach, and run `tmux attach`. tmux reads
+   your terminal's features when you attach, so the new line takes effect
+   now. If you changed the tmux prefix, press your prefix instead of
+   Ctrl+B.
+6. Run the command from step 2 again. The list now contains `hyperlinks`.
+
+### If a click doesn't open the address
+
+If a click selects the task, moves the text cursor, or does nothing, your
+terminal may have sent the click to Husker. Press F2 to turn off Husker's
+mouse capture, then click the address again. Press F2 again when you want
+to click tasks and fields in Husker. The F4 copy view turns mouse capture
+off by itself, so clicks there always go to your terminal.
+
+If the address still doesn't open with mouse capture off, your terminal
+may not support terminal hyperlinks. Husker marks each address with a
+standard escape sequence called OSC 8. A terminal without OSC 8 support
+shows the underline and nothing more. Terminal.app on macOS is one of
+these terminals. In such a terminal, press F4, select the address with
+the mouse, and use your terminal's Copy command.
+
+Inside tmux, follow [Open addresses inside tmux](#open-addresses-inside-tmux).
 
 ## Refresh changes from an agent
 

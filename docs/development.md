@@ -880,6 +880,28 @@ The script never contacts Azure. The host check in
 the Azure Functions host on your computer. The Azure front end before
 the host and a cold start in Azure stay untested.
 
+## Checks for version 0.24.0
+
+The change that draws web addresses in task titles and descriptions as terminal hyperlinks completed these checks on December 3, 2026, on macOS 26.7.3 with Rust 1.100.0 and tmux 3.8:
+
+| Check | Result |
+| --- | --- |
+| Formatting | `cargo fmt --check` passed. |
+| Clippy | All targets passed with warnings denied. |
+| Unit tests | 420 passed. New tests in `src/links.rs` cover finding addresses, trailing punctuation, balanced brackets, a scheme inside a word, percent-encoding of `Æ`, a shared `id` per target, cut-off and wide glyphs, a horizontal scroll that cuts a wide glyph, and linear trimming of 50,000 closing brackets. A `src/text_layout.rs` test covers drawn columns with a tab and `\r`. Six UI tests cover task rows, the Title and Description fields with wrapping and scrolling, the F4 copy view, and balanced OSC 8 output over three frames. |
+| Mutation checks | With marking turned off, all eight marking tests failed. Without the row indent of the `> ` symbol, the task-row test failed. Without the wide-glyph scroll rule, four tests failed. Without the vertical scroll offset in the Description field and the copy view, both scroll tests failed. |
+| Integration tests | CLI 9, MCP 8, online 9, sync 8, terminal keys 1, and package 2 passed. |
+| tmux run | The 0.24.0 release executable ran in a private tmux 3.8 server against a temporary profile. `tmux capture-pane -e` showed OSC 8 hyperlinks with the full target on a task row cut off at 60 columns, on both rows of a wrapped Description, on a horizontally scrolled Title, in the F4 copy view, and on a 41-column Title whose scroll cuts a wide glyph. Rows without an address had no hyperlink, and the visible text was unchanged. |
+| Release build | `cargo build --release --locked` passed. The release executable reports version 0.24.0. |
+| OpenSpec | `openspec validate link-urls-in-tasks --strict` passed. |
+| Review | An independent review found that a horizontal scroll that cuts a wide glyph moved the cells, and that trimming many closing brackets took quadratic time. Both are fixed and covered by tests. |
+
+Not verified:
+
+- A physical Cmd+click in Ghostty with mouse capture on. Ghostty's documentation says that it opens links with Cmd on macOS and Ctrl on Linux.
+- Terminals other than tmux, and browsers opening percent-encoded targets.
+- Windows and Linux.
+
 ## Checks for version 0.23.0
 
 The change that makes Up and Down stop at the ends of every selection list completed these checks on November 21, 2026, on macOS 27.2.1 with Rust 1.100.0:

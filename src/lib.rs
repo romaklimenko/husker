@@ -3,6 +3,7 @@ pub mod config;
 pub(crate) mod editor_date;
 pub mod i18n;
 pub mod input;
+pub(crate) mod links;
 pub mod mcp;
 pub mod model;
 pub mod online;

@@ -16,6 +16,7 @@ use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 use ratatui::backend::CrosstermBackend;
+use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -29,6 +30,7 @@ use crate::config::{Action, Config, Mode, is_printable};
 use crate::editor_date::parse_editor_date;
 use crate::i18n::{Language, error_message, sync_failure_message, tr};
 use crate::input::Input;
+use crate::links::{Links, find_links, plain_glyphs};
 use crate::model::{Status, Task, TaskInput, TaskList};
 use crate::planning::{Bucket, DuePreset, GroupLayout, date_label, group_rows, suggested_list_id};
 use crate::query::{Query, visible_history, visible_tasks};
@@ -43,6 +45,9 @@ use crate::text_layout::TextLayout;
 type PanicHook = Arc<dyn Fn(&PanicHookInfo<'_>) + Send + Sync + 'static>;
 
 const MESSAGE_LIFETIME: Duration = Duration::from_secs(5);
+
+/// Marks the selected row of a task list or picker.
+const HIGHLIGHT_SYMBOL: &str = "> ";
 
 struct TerminalGuard {
     previous_hook: PanicHook,
@@ -3099,6 +3104,7 @@ impl App {
                     Paragraph::new(text.as_str()).scroll((*row, *column)),
                     sections[1],
                 );
+                link_copy_text(frame.buffer_mut(), sections[1], text, *row, *column);
             }
             Screen::ListName { id, buffer } => {
                 let title = tr(
@@ -3455,6 +3461,7 @@ impl App {
         );
         let mut rows = Vec::new();
         let mut row_tasks = Vec::new();
+        let mut row_links = Vec::new();
         for group in &groups {
             let (heading_style, row_style) = group_styles(layout, &group.key);
             if let Some(label) = &group.label {
@@ -3464,6 +3471,7 @@ impl App {
                     heading_style,
                 ))));
                 row_tasks.push(None);
+                row_links.push(None);
             }
             for row in &group.rows {
                 let index = row.index;
@@ -3494,11 +3502,18 @@ impl App {
                     String::new()
                 };
                 let text = format!("{marker} {list_label}{title}{date}");
-                let line = if row.held {
-                    Line::from(Span::styled(text, Style::default().fg(Color::DarkGray)))
+                let title_start = marker.len() + 1 + list_label.len();
+                let links: Vec<_> = find_links(&title)
+                    .into_iter()
+                    .map(|link| title_start + link.start..title_start + link.end)
+                    .collect();
+                row_links.push((!links.is_empty()).then(|| (text.clone(), links)));
+                let style = if row.held {
+                    Style::default().fg(Color::DarkGray)
                 } else {
-                    Line::from(Span::styled(text, row_style))
+                    row_style
                 };
+                let line = Line::from(Span::styled(text, style));
                 rows.push(ListItem::new(line));
                 row_tasks.push(Some(index));
             }
@@ -3517,10 +3532,27 @@ impl App {
                         .fg(Color::Cyan)
                         .add_modifier(Modifier::BOLD),
                 )
-                .highlight_symbol("> "),
+                .highlight_symbol(HIGHLIGHT_SYMBOL),
             area,
             &mut viewport_state,
         );
+        // The list indents every row by the highlight symbol while a row is selected.
+        let indent = if viewport_state.selected().is_some() {
+            HIGHLIGHT_SYMBOL.width() as u16
+        } else {
+            0
+        };
+        for (row, source_row) in viewport.iter().enumerate() {
+            if let Some((text, links)) = row_links[*source_row].take() {
+                let row = Rect::new(
+                    area.x + indent,
+                    area.y + row as u16,
+                    area.width.saturating_sub(indent),
+                    1,
+                );
+                Links::new(&text, links).mark(frame.buffer_mut(), row, 0, plain_glyphs(&text));
+            }
+        }
         let mut displayed_tasks = 0;
         for (row, source_row) in viewport.iter().enumerate() {
             if let Some(index) = row_tasks[*source_row] {
@@ -3653,7 +3685,7 @@ fn draw_list_popup(
                         .fg(Color::Cyan)
                         .add_modifier(Modifier::BOLD),
                 )
-                .highlight_symbol("> "),
+                .highlight_symbol(HIGHLIGHT_SYMBOL),
             popup,
             &mut picker.state,
         );
@@ -3794,13 +3826,24 @@ fn draw_editor(
                 Some(tr(language, "undated")),
             )
         } else {
-            draw_input(
+            let (inner, scroll_row, scroll_column) = draw_input(
                 frame,
                 area,
                 tr(language, key),
                 &editor.fields[index],
                 index == editor.active,
-            )
+            );
+            if index == TITLE {
+                let text = &editor.fields[index].text;
+                link_field(
+                    frame.buffer_mut(),
+                    inner,
+                    text,
+                    &TextLayout::new(text, usize::MAX),
+                    (scroll_row, scroll_column),
+                );
+            }
+            (inner, scroll_row, scroll_column)
         };
         targets.push((
             inner,
@@ -3840,6 +3883,13 @@ fn draw_description(
     frame.render_widget(block, area);
     frame.render_widget(Paragraph::new(lines), inner);
     draw_text_selection(frame, inner, buffer, &layout, scroll_row, 0);
+    link_field(
+        frame.buffer_mut(),
+        inner,
+        &buffer.text,
+        &layout,
+        (scroll_row, 0),
+    );
     if active && inner.width > 0 && inner.height > 0 {
         frame.set_cursor_position((
             inner.x + column.min(usize::from(inner.width - 1)) as u16,
@@ -3847,6 +3897,51 @@ fn draw_description(
         ));
     }
     (inner, scroll_row, 0)
+}
+
+/// Marks the web addresses of a text field drawn from `layout` as hyperlinks.
+/// `scroll` is the first visual row and the first column drawn in `inner`.
+fn link_field(
+    buffer: &mut Buffer,
+    inner: Rect,
+    text: &str,
+    layout: &TextLayout,
+    (scroll_row, scroll_column): (usize, usize),
+) {
+    let links = Links::find(text);
+    if links.is_empty() {
+        return;
+    }
+    for (offset, line) in layout
+        .lines
+        .iter()
+        .skip(scroll_row)
+        .take(usize::from(inner.height))
+        .enumerate()
+    {
+        let row = Rect::new(inner.x, inner.y + offset as u16, inner.width, 1);
+        links.mark(buffer, row, scroll_column, line.glyphs(text));
+    }
+}
+
+/// Marks the web addresses of the copy view, which a `Paragraph` draws line by
+/// line from row `scroll_row` and column `scroll_column`.
+fn link_copy_text(
+    buffer: &mut Buffer,
+    area: Rect,
+    text: &str,
+    scroll_row: u16,
+    scroll_column: u16,
+) {
+    for (offset, line) in text
+        .split('\n')
+        .skip(usize::from(scroll_row))
+        .take(usize::from(area.height))
+        .enumerate()
+    {
+        let row = Rect::new(area.x, area.y + offset as u16, area.width, 1);
+        Links::find(line).mark(buffer, row, usize::from(scroll_column), plain_glyphs(line));
+    }
 }
 
 fn draw_text_selection(
@@ -3899,7 +3994,7 @@ fn draw_language_picker(frame: &mut Frame<'_>, area: Rect, selected: Language, l
                     .borders(Borders::ALL)
                     .title(tr(language, "language_picker")),
             )
-            .highlight_symbol("> ")
+            .highlight_symbol(HIGHLIGHT_SYMBOL)
             .highlight_style(
                 Style::default()
                     .fg(Color::Cyan)
@@ -11484,5 +11579,278 @@ mod tests {
         assert_eq!(visible_ids(&app), vec![rent]);
         let screen = rendered(&mut app, &config, 80, 24);
         assert!(row_text(&screen, 80, "I morgen -").is_some(), "{screen}");
+    }
+
+    fn drawn(app: &mut App, config: &Config, width: u16, height: u16) -> Buffer {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| app.draw(frame, config)).unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    /// The hyperlink target and the glyph of a cell.
+    fn cell_link(symbol: &str) -> (Option<&str>, &str) {
+        let Some(rest) = symbol.strip_prefix("\x1b]8;") else {
+            return (None, symbol);
+        };
+        let (parameters, rest) = rest.split_once("\x1b\\").unwrap();
+        let glyph = rest.strip_suffix("\x1b]8;;\x1b\\").unwrap();
+        (Some(parameters.split_once(';').unwrap().1), glyph)
+    }
+
+    /// The text a row shows, without hyperlink sequences.
+    fn visible_row(buffer: &Buffer, y: u16) -> String {
+        (0..buffer.area.width)
+            .map(|x| cell_link(buffer[(x, y)].symbol()).1)
+            .collect()
+    }
+
+    fn row_with(buffer: &Buffer, needle: &str) -> u16 {
+        (0..buffer.area.height)
+            .find(|y| visible_row(buffer, *y).contains(needle))
+            .unwrap_or_else(|| panic!("no row shows {needle}"))
+    }
+
+    /// The glyphs that link to `target`, in screen order, from rows `rows`.
+    fn linked_text(buffer: &Buffer, rows: std::ops::Range<u16>, target: &str) -> String {
+        let mut text = String::new();
+        for y in rows {
+            for x in 0..buffer.area.width {
+                let cell = &buffer[(x, y)];
+                if let (Some(link), glyph) = cell_link(cell.symbol())
+                    && link == target
+                {
+                    assert!(cell.modifier.contains(Modifier::UNDERLINED));
+                    text.push_str(glyph);
+                }
+            }
+        }
+        text
+    }
+
+    fn links_on_row(buffer: &Buffer, y: u16) -> usize {
+        (0..buffer.area.width)
+            .filter(|x| cell_link(buffer[(*x, y)].symbol()).0.is_some())
+            .count()
+    }
+
+    #[test]
+    fn task_rows_link_addresses_in_titles_and_keep_their_text() {
+        let (_directory, mut store, config) = fixture();
+        store
+            .create_task(&input(1, "Call Anna about https://example.com"))
+            .unwrap();
+        store
+            .create_task(&input(
+                1,
+                "Book https://example.com/reservations/2026/table-for-four",
+            ))
+            .unwrap();
+        store.create_task(&input(1, "No link here")).unwrap();
+        let mut app = App::new(&store, today()).unwrap();
+        let buffer = drawn(&mut app, &config, 50, 24);
+
+        let anna = row_with(&buffer, "Call Anna about");
+        assert!(
+            visible_row(&buffer, anna).contains("[ ] [Inbox] Call Anna about https://example.com")
+        );
+        assert_eq!(
+            linked_text(&buffer, anna..anna + 1, "https://example.com"),
+            "https://example.com"
+        );
+        assert_eq!(links_on_row(&buffer, anna), "https://example.com".len());
+
+        // The window cuts the title off, and every visible cell links to the whole address.
+        let book = row_with(&buffer, "Book https://");
+        let visible = visible_row(&buffer, book);
+        let shown = &visible[visible.find("https://").unwrap()..];
+        assert!(shown.len() < "https://example.com/reservations/2026/table-for-four".len());
+        assert_eq!(
+            linked_text(
+                &buffer,
+                book..book + 1,
+                "https://example.com/reservations/2026/table-for-four"
+            ),
+            shown
+        );
+        assert_eq!(links_on_row(&buffer, row_with(&buffer, "No link here")), 0);
+    }
+
+    #[test]
+    fn editor_links_a_wrapped_description_address_and_the_title_address() {
+        let (_directory, mut store, config) = fixture();
+        let address = "https://example.com/a/very/long/path/that/wraps";
+        let mut value = input(1, "Plan https://example.com/plan");
+        value.description = format!("Read {address} today");
+        store.create_task(&value).unwrap();
+        let mut app = App::new(&store, today()).unwrap();
+        app.handle_key(key(KeyCode::Enter), &mut store, &config);
+        let buffer = drawn(&mut app, &config, 38, 24);
+
+        // `Read` stays alone on its row, and the address breaks across the next two rows.
+        let first = row_with(&buffer, "https://example.com/a/");
+        assert_eq!(visible_row(&buffer, first - 1).trim_end(), "Read");
+        assert!(!visible_row(&buffer, first).contains("wraps"));
+        assert!(visible_row(&buffer, first + 1).contains("wraps today"));
+        assert_eq!(linked_text(&buffer, first..first + 2, address), address);
+        assert_eq!(links_on_row(&buffer, first - 1), 0);
+        let title = row_with(&buffer, "Plan https://");
+        assert_eq!(
+            linked_text(&buffer, title..title + 1, "https://example.com/plan"),
+            "https://example.com/plan"
+        );
+        // Unsaved draft text is linked as typed.
+        if let Screen::Editor(editor) = &mut app.screen {
+            editor.fields[DESCRIPTION].cursor = 0;
+        }
+        app.paste("See http://draft.dk ");
+        let buffer = drawn(&mut app, &config, 38, 24);
+        let draft = row_with(&buffer, "See http://");
+        assert_eq!(
+            linked_text(&buffer, draft..draft + 1, "http://draft.dk"),
+            "http://draft.dk"
+        );
+    }
+
+    #[test]
+    fn copy_view_links_addresses_after_scrolling() {
+        let (_directory, mut store, config) = fixture();
+        let mut value = input(1, "Plan https://example.com/plan");
+        value.description = "First\nhttps://da.wikipedia.org/wiki/Æble.".to_owned();
+        store.create_task(&value).unwrap();
+        let mut app = App::new(&store, today()).unwrap();
+        app.handle_key(key(KeyCode::F(4)), &mut store, &config);
+        let buffer = drawn(&mut app, &config, 60, 24);
+        let wiki = row_with(&buffer, "https://da.");
+        assert_eq!(
+            linked_text(
+                &buffer,
+                wiki..wiki + 1,
+                "https://da.wikipedia.org/wiki/%C3%86ble"
+            ),
+            "https://da.wikipedia.org/wiki/Æble"
+        );
+        assert!(visible_row(&buffer, wiki).starts_with("https://da.wikipedia.org/wiki/Æble."));
+        for _ in 0..6 {
+            app.handle_key(key(KeyCode::Right), &mut store, &config);
+        }
+        let buffer = drawn(&mut app, &config, 60, 24);
+        let title = row_with(&buffer, "ttps://example.com/plan");
+        assert_eq!(
+            linked_text(&buffer, title..title + 1, "https://example.com/plan"),
+            "ttps://example.com/plan"
+        );
+    }
+
+    #[test]
+    fn scrolled_title_and_description_keep_their_addresses_linked() {
+        let (_directory, mut store, config) = fixture();
+        let address = "https://example.com/abcdefghij";
+        // The wide glyphs before the address make some scroll offsets cut a glyph.
+        let mut value = input(1, &format!("{} {address}", "日本".repeat(5)));
+        value.description = format!("{}{address}", "line\n".repeat(20));
+        store.create_task(&value).unwrap();
+        let mut app = App::new(&store, today()).unwrap();
+        app.handle_key(key(KeyCode::Enter), &mut store, &config);
+        // The Description cursor starts at the end, so the field scrolls down to the address.
+        let buffer = drawn(&mut app, &config, 38, 24);
+        let description = (0..buffer.area.height)
+            .find(|y| visible_row(&buffer, *y).trim_end() == address)
+            .unwrap();
+        assert_eq!(visible_row(&buffer, description - 1).trim_end(), "line");
+        assert_eq!(
+            linked_text(&buffer, description..description + 1, address),
+            address
+        );
+        if let Screen::Editor(editor) = &mut app.screen {
+            editor.focus_field(TITLE, today());
+            editor.fields[TITLE].cursor = editor.fields[TITLE].text.len();
+        }
+        for width in 38..=46 {
+            let buffer = drawn(&mut app, &config, width, 24);
+            let title = row_with(&buffer, "abcdefghij");
+            assert!(
+                !visible_row(&buffer, title).contains("日本日本日本日本日本"),
+                "width {width}"
+            );
+            assert_eq!(
+                linked_text(&buffer, title..title + 1, address),
+                address,
+                "width {width}"
+            );
+        }
+    }
+
+    #[test]
+    fn copy_view_links_follow_vertical_scroll_and_a_cut_wide_glyph() {
+        let (_directory, mut store, config) = fixture();
+        let address = "https://example.com/x";
+        let mut value = input(1, "Title");
+        value.description = format!("{}日本 {address}", "line\n".repeat(30));
+        store.create_task(&value).unwrap();
+        let mut app = App::new(&store, today()).unwrap();
+        app.handle_key(key(KeyCode::F(4)), &mut store, &config);
+        for _ in 0..20 {
+            app.handle_key(key(KeyCode::Down), &mut store, &config);
+        }
+        // One column of scroll cuts `日`, which the copy view then draws in full.
+        app.handle_key(key(KeyCode::Right), &mut store, &config);
+        let buffer = drawn(&mut app, &config, 60, 24);
+        let row = row_with(&buffer, address);
+        assert_eq!(row, 2 + 32 - 20);
+        assert_eq!(linked_text(&buffer, row..row + 1, address), address);
+        assert_eq!(links_on_row(&buffer, row), address.len());
+    }
+
+    #[test]
+    fn every_hyperlink_written_to_the_terminal_is_closed() {
+        use ratatui::backend::CrosstermBackend;
+        use ratatui::{TerminalOptions, Viewport};
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let (_directory, mut store, config) = fixture();
+        store
+            .create_task(&input(1, "Read https://example.com/a"))
+            .unwrap();
+        store
+            .create_task(&input(1, "Then https://例.dk/b and https://example.com/c"))
+            .unwrap();
+        let mut app = App::new(&store, today()).unwrap();
+        /// Keeps the bytes the terminal backend writes.
+        struct Output(Rc<RefCell<Vec<u8>>>);
+        impl io::Write for Output {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.0.borrow_mut().extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let written = Rc::new(RefCell::new(Vec::new()));
+        let mut terminal = Terminal::with_options(
+            CrosstermBackend::new(Output(Rc::clone(&written))),
+            TerminalOptions {
+                viewport: Viewport::Fixed(Rect::new(0, 0, 60, 20)),
+            },
+        )
+        .unwrap();
+        // Moving the selection restyles both rows, so each frame rewrites linked cells.
+        for code in [None, Some(KeyCode::Down), Some(KeyCode::Up)] {
+            if let Some(code) = code {
+                app.handle_key(key(code), &mut store, &config);
+            }
+            terminal.draw(|frame| app.draw(frame, &config)).unwrap();
+            let output = String::from_utf8(std::mem::take(&mut *written.borrow_mut())).unwrap();
+            let sequences: Vec<&str> = output
+                .match_indices("\x1b]8;")
+                .map(|(start, _)| &output[start..])
+                .collect();
+            assert!(!sequences.is_empty());
+            // An open with a target and a close always alternate.
+            for (index, sequence) in sequences.iter().enumerate() {
+                assert_eq!(sequence.starts_with("\x1b]8;;\x1b\\"), index % 2 == 1);
+            }
+            assert_eq!(sequences.len() % 2, 0);
+        }
     }
 }
