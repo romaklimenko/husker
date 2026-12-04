@@ -898,7 +898,7 @@ The change that draws web addresses in task titles and descriptions as terminal 
 
 Not verified:
 
-- A physical Cmd+click in Ghostty with mouse capture on. Ghostty's documentation says that it opens links with Cmd on macOS and Ctrl on Linux.
+- A physical Cmd+click in Ghostty with mouse capture on. Ghostty's documentation says that it opens links with Cmd on macOS and Ctrl on Linux. Later check: Ghostty 1.4.0 looks for a link under mouse capture only while Shift is held, so plain Cmd+click reaches Husker as a click. A user confirmed that Cmd+Shift+click opens links in Ghostty 1.4.0 on macOS with mouse capture on.
 - Terminals other than tmux, and browsers opening percent-encoded targets.
 - Windows and Linux.
 

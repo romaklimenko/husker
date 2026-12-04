@@ -183,8 +183,8 @@ Click a task to select it or double-click to edit it. Press F4 to open plain
 task text for copying.
 
 Husker underlines web addresses that start with `http://` or `https://` in
-task titles and descriptions. In Ghostty on macOS, hold Cmd and click an
-address to open it. Read [Open web addresses in tasks](docs/usage.md#open-web-addresses-in-tasks)
+task titles and descriptions. In Ghostty on macOS, hold Cmd and Shift and
+click an address to open it. Read [Open web addresses in tasks](docs/usage.md#open-web-addresses-in-tasks)
 for other terminals and for tmux.
 
 Press `r` or F5 in All tasks or a list view to refresh after another

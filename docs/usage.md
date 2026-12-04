@@ -1023,9 +1023,17 @@ For a remote session, use F4 and the local terminal's Copy command.
 ## Open web addresses in tasks
 
 Husker underlines web addresses in task titles and descriptions. To open
-one in Ghostty on macOS, hold Cmd and click the underlined address. In
-Ghostty on Linux, hold Ctrl and click. In other terminals, use the click
-that opens links there.
+one in Ghostty on macOS, hold Cmd and Shift and click the underlined
+address. In Ghostty on Linux, hold Ctrl and Shift and click. In other
+terminals, use the click that opens links there.
+
+You need Shift because Husker uses the mouse for its own clicks. Ghostty
+sends a Cmd+click without Shift to Husker, which selects the task instead
+of opening the address. Ghostty keeps Shift clicks for itself, so
+Cmd+Shift+click reaches Ghostty and opens the address. Plain Cmd+click
+works when Husker isn't using the mouse: in the F4 copy view, or after you
+press F2. tmux with `mouse on` uses the mouse the same way, so use
+Cmd+Shift+click inside tmux too.
 
 Husker underlines addresses in these places:
 
@@ -1126,7 +1134,8 @@ set this up:
 ### If a click doesn't open the address
 
 If a click selects the task, moves the text cursor, or does nothing, your
-terminal may have sent the click to Husker. Press F2 to turn off Husker's
+terminal sent the click to Husker. In Ghostty, hold Shift as well, as in
+Cmd+Shift+click. In other terminals, press F2 to turn off Husker's
 mouse capture, then click the address again. Press F2 again when you want
 to click tasks and fields in Husker. The F4 copy view turns mouse capture
 off by itself, so clicks there always go to your terminal.

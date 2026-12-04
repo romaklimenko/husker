@@ -2260,7 +2260,7 @@ The hyperlink target is the UTF-8 address with every byte outside `!` to `~` (0x
 Cells of the same target share one OSC 8 `id`, so terminals can highlight the whole address on hover.
 Marking an address does not change the displayed characters, the cursor, wrapping, scrolling, mouse hit regions, or the stored text.
 List names, the filter input, pickers, dialogs, the header, and the footer have no hyperlinks.
-Opening an address is the terminal's action, such as Cmd+click in Ghostty on macOS. Husker adds no key or click to open an address.
+Opening an address is the terminal's action, such as Cmd+Shift+click in Ghostty on macOS while Husker captures the mouse. Husker adds no key or click to open an address.
 
 #### Scenario: Open a wrapped address in the editor
 
