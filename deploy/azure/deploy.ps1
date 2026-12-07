@@ -19,8 +19,8 @@ after you compared what the server reads with a computer.
 Never create a policy again under a name you deleted to cut the server off. Azure then accepts every
 old SAS of that name again. Pass a new name with -SyncPolicy instead.
 
-The script prints no secret. It runs on Windows and needs the Azure CLI, cargo, zig, cargo-zigbuild,
-and the Rust target x86_64-unknown-linux-musl.
+The script prints no secret. It runs in PowerShell on Windows and macOS and needs the Azure CLI,
+cargo, zig, cargo-zigbuild, and the Rust target x86_64-unknown-linux-musl.
 
 Every run sets the read-only switch, the revoked token IDs, and the time zone from its parameters.
 A run without -AllowWrites makes the server read-only again, and a run without -Revoked clears the list.
@@ -62,8 +62,11 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+# Paths are built with [IO.Path]::Combine, so they use the separator of this computer.
+$repo = (Resolve-Path ([IO.Path]::Combine($PSScriptRoot, '..', '..'))).Path
 $target = 'x86_64-unknown-linux-musl'
+# The executable for this computer has .exe on Windows only.
+$exe = if ([Environment]::OSVersion.Platform -eq 'Win32NT') { '.exe' } else { '' }
 if (-not $HostAccount) {
     $HostAccount = (($App.ToLowerInvariant() -replace '[^a-z0-9]', '') + 'host')
     if ($HostAccount.Length -gt 24) { $HostAccount = $HostAccount.Substring(0, 24) }
@@ -91,7 +94,7 @@ try {
         Assert-Success 'The Linux build'
     }
 
-    $husker = Join-Path $repo 'target\release\husker.exe'
+    $husker = [IO.Path]::Combine($repo, 'target', 'release', "husker$exe")
     $profileArguments = @()
     $profileDirectory = Join-Path $HOME '.husker'
     if ($HuskerProfile) {
@@ -107,8 +110,8 @@ try {
     $version = (Select-String -Path (Join-Path $repo 'Cargo.toml') -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
     $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss')
     $package = "husker-$version-$stamp.zip"
-    $zip = Join-Path $repo "target\$package"
-    cargo run --quiet --release --locked --example package -- (Join-Path $repo "target\$target\release\husker") $zip
+    $zip = [IO.Path]::Combine($repo, 'target', $package)
+    cargo run --quiet --release --locked --example package -- ([IO.Path]::Combine($repo, 'target', $target, 'release', 'husker')) $zip
     Assert-Success 'Packaging'
 
     Write-Host "Checking the stored access policy $SyncPolicy..."

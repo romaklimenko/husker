@@ -54,9 +54,12 @@ code, the phone page shows the pairing screen and none of your tasks.
 - Sync that already works. At least one computer must have run
   `husker sync`, so the sync file exists. The online server never creates
   the sync file.
-- The Husker 0.18.0 source directory on a Windows computer. The deployment
-  script builds Husker from source and is written for PowerShell on
-  Windows.
+- The Husker source directory on a Windows computer or a Mac. The
+  deployment script builds Husker from source and is written for
+  PowerShell. Windows has PowerShell already. On a Mac, install it with
+  `brew install powershell`, and run the script commands on this page
+  from `pwsh`, or put `pwsh` in front of them, such as
+  `pwsh ./deploy/azure/deploy.ps1 ...`.
 - The [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli),
   signed in with `az login`. Your account must be allowed to create
   resources in the resource group that holds the sync storage account, and
@@ -72,7 +75,8 @@ code, the phone page shows the pairing screen and none of your tasks.
   ```
 
   Install [Zig](https://ziglang.org/download/) too. `zig version` prints
-  a version number when Zig is ready.
+  a version number when Zig is ready. On a Mac, Homebrew installs both
+  tools with `brew install zig cargo-zigbuild`.
 
 ## Deploy the server to Azure
 

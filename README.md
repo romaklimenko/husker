@@ -121,8 +121,8 @@ The online server reads and writes the sync file, so set up
 keep their own `tasks.db` and receive changes from the online server at
 their next sync.
 
-Deploy the server from PowerShell on Windows, then create an access token
-for the agent:
+Deploy the server from PowerShell on Windows or on a Mac, then create an
+access token for the agent. On a Mac, run the script with `pwsh`:
 
 ```text
 ./deploy/azure/deploy.ps1 -Subscription <subscription> -ResourceGroup husker -SyncAccount <account> -App <app> -CreatePolicy
