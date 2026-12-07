@@ -913,8 +913,18 @@ Not verified:
 
 - A real phone. iOS Safari and a page added to the home screen were not tried, so how a home-screen page opens a link in a new tab is assumed.
 - Firefox and Safari on a computer.
-- The deployed server. The checks ran against `husker serve` on this computer.
 - A screen reader. The browser check reads Chrome's accessibility tree only.
+
+### Deployment of version 0.25.0
+
+Version 0.25.0 replaced version 0.18.0 on Azure Functions on December 7, 2026. `deploy/azure/deploy.ps1` ran once with `-AllowWrites` from macOS 26.7.3 with PowerShell 7.7.0, Zig 0.17.1, and cargo-zigbuild 0.24.1, and passed its health check. Before the run, the app settings showed writes allowed, no revoked token IDs, and the time zone `Europe/Copenhagen`, so the run kept all three. The checks below ran from the Mac with Node's `fetch` and the online MCP tools:
+
+| Check | Result |
+| --- | --- |
+| Health | `/api/health` answered `"version":"0.25.0"` and `"format":1`. |
+| Page files | `/logic.js` holds `findLinks` and `linkParts`, `/app.js` holds `showLinks` and `noopener noreferrer`, and `/` holds the `Links` list. `/strings.json` has `Links` in English and Danish. `/` carries `Referrer-Policy: no-referrer`. |
+| API | `/api/view` answered 200 with a list-limited access token, with `write` true. |
+| MCP | A task of the Husker list was read and marked done through the online MCP tools. |
 
 ## Checks for version 0.24.0
 
