@@ -145,10 +145,10 @@ husker pair --url https://<app>.azurewebsites.net
 `husker pair` shows a QR code in the terminal. Scan the QR code with the
 phone, and the page opens on All tasks with the headings of the terminal.
 On the page you add tasks, mark them done, plan them, edit them, and move
-them to another list or to Trash. The page needs a connection to save a
-change. A task that you add while the server cannot be reached, or cannot
-save, stays on the phone, and the page sends it when the server answers
-again.
+them to another list or to Trash. Tap a web address in a task to open
+it in a new browser tab. The page needs a connection to save a change.
+A task that you add while the server cannot be reached, or cannot save,
+stays on the phone, and the page sends it when the server answers again.
 
 Read [Use Husker online](docs/online.md) to deploy the server, connect
 Claude Code or Codex, pair a phone, limit an agent or a phone to one list,
@@ -314,8 +314,9 @@ needs sync, and its deployment script supports Azure Functions only. The
 online server also serves a page for a phone. The page shows All tasks,
 History, and Trash. On the page you can add a task, mark it done, cancel
 it, reopen it, plan it, edit its text, and move it to another list or to
-Trash. The page needs a connection to save a change. A new task is the
-exception: the phone keeps it and sends it when the server answers again.
+Trash. Web addresses in tasks are links on the page. The page needs a
+connection to save a change. A new task is the exception: the phone
+keeps it and sends it when the server answers again.
 The page cannot manage lists, reorder tasks, search, or delete a task
 forever.
 Write `#words` in titles or descriptions when useful.

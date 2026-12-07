@@ -674,9 +674,15 @@ and it does not check the menu or the pairing screen this way.
 
 Follow these rules when you change the phone page:
 
-- Write task text into the page with `textContent`. Never use
-  `innerHTML`. A test also refuses `outerHTML`, `insertAdjacentHTML`,
-  `document.write`, `eval(`, and `new Function` in the scripts.
+- Write task text into the page with `textContent` or as text nodes.
+  Never use `innerHTML`. A test also refuses `outerHTML`,
+  `insertAdjacentHTML`, `document.write`, `eval(`, and `new Function` in
+  the scripts.
+- Turn a web address into a link only through `findLinks` in
+  `web/logic.js`. `findLinks` repeats the rule of `find_links` in
+  `src/links.rs`. If you change one of the two rules, change the other
+  in the same change. Update the tests in `web/logic.test.mjs` that
+  repeat the cases of the Rust tests too.
 - Put no text into the page files. Take every text from `src/i18n.rs`
   through `/strings.json`. The name Husker and the pattern
   `XXXX-XXXX-XXXX` of a pairing code are the only exceptions. Write each
@@ -700,9 +706,14 @@ Follow these rules when you change the phone page:
 - Keep the order of the API checks: the access token, then the `X-Husker`
   rule, then the request body.
 - Keep grouping, order, and date labels on the server. Do not add a
-  second copy of a task rule to the page.
+  second copy of a task rule to the page. The web address rule in
+  `findLinks` is the one exception. Only the page needs the rule, and
+  sending the addresses from the server would change the API for every
+  client.
 - Keep the page small. A test fails when the page files without the
-  icons exceed 60 KiB together.
+  icons exceed 72 KiB together. Version 0.25.0 raised the limit from
+  60 KiB (61,440 bytes), because the links brought the page files from
+  61,163 to 67,916 bytes.
 
 These tests and tools cover the phone page:
 
@@ -879,6 +890,31 @@ The script never contacts Azure. The host check in
 [How the online server is built](#how-the-online-server-is-built) covers
 the Azure Functions host on your computer. The Azure front end before
 the host and a cold start in Azure stay untested.
+
+## Checks for version 0.25.0
+
+The change that shows web addresses as links on the phone page completed these checks on December 7, 2026, on macOS 26.7.3 with Rust 1.100.0, Node 26.14.0, and Chrome 158:
+
+| Check | Result |
+| --- | --- |
+| Formatting | `cargo fmt --check` passed. |
+| Clippy | All targets passed with warnings denied. |
+| Unit tests | 420 passed. The size limit of the page files in `the_page_shows_only_catalog_text_and_never_writes_markup` rose from 60 KiB to 72 KiB, because the page files grew from 61,163 to 67,916 bytes. |
+| Integration tests | CLI 9, MCP 8, online 9, sync 8, terminal keys 1, and package 2 passed. |
+| Page logic | `node --test web/logic.test.mjs` passed 14 tests. Six new tests repeat the cases of the Rust tests of `find_links`, add a no-break space, NEL, `½`, an emoji, and the long `ſ` that must not spell `https`, and cover `linkParts`. |
+| Page script | `node --test web/app.test.mjs` passed 60 tests. Six new tests cover the links of a row with their `target` and `rel`, the name of the open button, a row without an address, the focus on a link and on the open button after the rows are drawn again, the `Links` list of the sheet with its order, single entries, and typing, and a read-only sheet. The sign-out test now also checks that the `Links` list is empty. |
+| Browser check | `node web/browser-check.mjs` passed 78 checks in headless Chrome at 390 by 844 pixels. New checks: the `href`, `target`, and `rel` of a row link, `elementFromPoint` on the address and on the word before it, the sheet opened from that word, the `Links` list while typing, a new tab with no opener access and an empty `document.referrer` for a link in the sheet and for a link in a row, the sheet still open with the typed text, and the names of the sheet's controls. The links point at the local server, so nothing left the computer. The screenshots were checked by eye, and rows without a link look as in version 0.24.0. |
+| Address rule | A review compiled `find_links` and ran it and `findLinks` on 200,000 random strings with mixed schemes, letter case, Unicode spaces, letters, digits, emoji, brackets, and punctuation. Both gave the same addresses at the same places every time. The Unicode properties of the two rules agreed for every code point. |
+| Release build | `cargo build --release --locked` passed. The release executable reports version 0.25.0. |
+| OpenSpec | `openspec validate link-urls-on-phone-page --strict` passed. |
+| Review | An independent review found no defect. It asked for an explicit height of the open button for Safari, sheet links of 44 pixels, guards in the browser check, and a focus test for the open button. All four are done. |
+
+Not verified:
+
+- A real phone. iOS Safari and a page added to the home screen were not tried, so how a home-screen page opens a link in a new tab is assumed.
+- Firefox and Safari on a computer.
+- The deployed server. The checks ran against `husker serve` on this computer.
+- A screen reader. The browser check reads Chrome's accessibility tree only.
 
 ## Checks for version 0.24.0
 

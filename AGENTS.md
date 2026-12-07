@@ -119,7 +119,9 @@ are legacy notes. Do not import or delete their contents unless the user asks.
   the Azure Functions host on this computer and needs Core Tools 4.
 - The phone page must never drop text that the user typed without a visible
   sign. A new control in a task's sheet is a field that Save sends, or a
-  button that acts at once and sends the changed fields with it.
+  button that acts at once and sends the changed fields with it. A link to a
+  web address is the one exception: it opens in a new tab with
+  `rel="noopener noreferrer"` and leaves the sheet as it is.
 - Exercise the CLI against a temporary profile and inspect the terminal UI.
   Report any platform or interaction that was not verified.
 - Before reporting completion, delegate a review, address its findings, and

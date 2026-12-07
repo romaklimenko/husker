@@ -1,12 +1,14 @@
 // The phone page of Husker. The server sends ready groups and labels, so this
 // file only draws them and sends changes. Task text reaches the document
-// through textContent only.
+// through textContent and text nodes only. A web address in it becomes the
+// `href` of a link, and only an address with the scheme http or https.
 
 import {
   appendPage,
   drawable,
   filterGroups,
   findRow,
+  linkParts,
   localDate,
   newId,
   patchRow,
@@ -184,6 +186,7 @@ function applyTexts() {
   $("label-description").textContent = t("description");
   $("label-due").textContent = t("due");
   $("label-list").textContent = t("action_move_task");
+  $("label-links").textContent = t("web_links");
   $("task-save").textContent = t("web_save");
   $("task-cancel").textContent = t("web_cancel_task");
   $("task-trash").textContent = t("action_trash");
@@ -244,6 +247,35 @@ function fillLists() {
   $("add-list").value = state.addList || state.filter || state.view?.suggested_list || lists[0]?.id || "";
 }
 
+/**
+ * A link to a web address. It opens in a new tab, so the page keeps its sheet
+ * and what the user typed. The linked site cannot reach the page and does not
+ * learn its address.
+ */
+function link(address) {
+  const element = document.createElement("a");
+  element.href = address;
+  element.target = "_blank";
+  element.rel = "noopener noreferrer";
+  element.textContent = address;
+  return element;
+}
+
+/** Text with its web addresses as links. */
+function linkedText(element, text) {
+  let links = 0;
+  element.replaceChildren(
+    ...linkParts(text).map((part) => {
+      if (!part.address) return part.text;
+      const anchor = link(part.address);
+      anchor.dataset.focus = `link-${links}`;
+      links += 1;
+      return anchor;
+    }),
+  );
+  return links;
+}
+
 function rowElement(row) {
   const element = document.createElement("div");
   const closed = row.status !== "open";
@@ -252,21 +284,32 @@ function rowElement(row) {
   element.classList.toggle("closed", closed);
   element.classList.toggle("pending", state.pending.has(row.id));
 
-  const body = document.createElement("button");
-  body.type = "button";
+  // The open button covers the row's text. The links of the title lie above it,
+  // so a tap on an address opens the address and a tap elsewhere opens the sheet.
+  // HTML allows no link inside a button.
+  const body = document.createElement("div");
   body.className = "body";
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "open";
+  open.dataset.focus = "open";
+  open.addEventListener("click", () => openSheet(row.id));
   const title = document.createElement("span");
   title.className = "title";
-  title.textContent = row.title;
+  const links = linkedText(title, row.title);
   const meta = document.createElement("span");
   meta.className = "meta";
   const details = [];
   if (!state.filter && row.list_name) details.push(row.list_name);
   if (row.show_due && row.due_label) details.push(row.due_label);
   meta.textContent = details.join(" · ");
-  body.append(title);
+  // The button has the name the row's text gave the old button. That text is not
+  // read a second time, unless the title holds a link that a screen reader must reach.
+  open.setAttribute("aria-label", [row.title, ...details].join(" · "));
+  if (links === 0) title.setAttribute("aria-hidden", "true");
+  meta.setAttribute("aria-hidden", "true");
+  body.append(open, title);
   if (details.length) body.append(meta);
-  body.addEventListener("click", () => openSheet(row.id));
 
   if (state.kind === "trash") {
     element.append(body);
@@ -274,6 +317,7 @@ function rowElement(row) {
       const restore = document.createElement("button");
       restore.type = "button";
       restore.className = "restore";
+      restore.dataset.focus = "restore";
       restore.textContent = t("action_restore");
       restore.addEventListener("click", () => {
         if (!state.pending.has(row.id)) change(row.id, { deleted: false }, { adopt: true });
@@ -286,6 +330,7 @@ function rowElement(row) {
   const check = document.createElement("button");
   check.type = "button";
   check.className = "check";
+  check.dataset.focus = "check";
   check.textContent = row.status === "done" ? "☑" : row.status === "cancelled" ? "☒" : "☐";
   check.setAttribute("aria-label", t(closed ? "action_reopen" : "web_mark_done"));
   check.setAttribute("aria-pressed", String(closed));
@@ -363,10 +408,16 @@ function render() {
     rows.append(line(t(state.kind === "trash" ? "trash_empty" : "no_tasks")));
   }
   $("more").hidden = view.next_offset === null || view.next_offset === undefined;
-  if (focused) {
-    const control = [...(built.get(focused)?.children ?? [])].find((child) => child.className === active.className);
+  const key = active?.dataset?.focus;
+  if (focused && key) {
+    const control = descendants(built.get(focused)).find((child) => child.dataset?.focus === key);
     control?.focus?.({ preventScroll: true });
   }
+}
+
+/** Every element below this one, in document order. */
+function descendants(element) {
+  return [...(element?.children ?? [])].flatMap((child) => [child, ...descendants(child)]);
 }
 
 function showApp() {
@@ -407,6 +458,8 @@ function showPairing(message) {
   $("rows").replaceChildren();
   for (const field of [$("add-title"), $("task-title"), $("task-description"), $("task-due")]) field.value = "";
   for (const picker of [$("filter"), $("add-list"), $("task-list")]) picker.replaceChildren();
+  $("link-list").replaceChildren();
+  $("links").hidden = true;
   $("session").textContent = "";
   $("toast-text").textContent = "";
   $("sheet").setAttribute("aria-label", "");
@@ -726,6 +779,26 @@ function fillSheet(row, mine = {}) {
   $("task-toggle").textContent = t(row.status === "open" ? "web_mark_done" : "action_reopen");
   $("task-cancel").hidden = !state.sheetEditable || row.status === "cancelled";
   markDraft();
+  showLinks();
+}
+
+/**
+ * Lists the web addresses of the Title and Description fields as they read now,
+ * each once. A text field cannot hold a link, so the sheet shows them below.
+ */
+function showLinks() {
+  const addresses = [$("task-title").value, $("task-description").value].flatMap((text) =>
+    linkParts(text)
+      .filter((part) => part.address)
+      .map((part) => part.address),
+  );
+  const items = [...new Set(addresses)].map((address) => {
+    const item = document.createElement("li");
+    item.append(link(address));
+    return item;
+  });
+  $("link-list").replaceChildren(...items);
+  $("links").hidden = items.length === 0;
 }
 
 /** While a request of the sheet is under way, its fields and buttons wait. The close button stays in reach. */
@@ -1139,8 +1212,12 @@ function wire() {
     saveSheet(state.sheetRetry?.action, state.sheetRetry?.options);
   });
   for (const field of [$("task-title"), $("task-description")]) {
-    field.addEventListener("input", markDraft);
-    field.addEventListener("change", markDraft);
+    for (const type of ["input", "change"]) {
+      field.addEventListener(type, () => {
+        markDraft();
+        showLinks();
+      });
+    }
   }
   for (const type of ["input", "change"]) {
     $("task-due").addEventListener(type, () => {

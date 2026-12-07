@@ -183,15 +183,36 @@ button.icon.busy span {
   color: var(--muted);
 }
 
+/* The open button covers the body. The links of the title lie above it.
+   The text is centered from top to bottom, as it was inside a button. */
 .row .body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   flex: 1;
   min-width: 0;
   min-height: 52px;
+  padding: 8px 12px 8px 0;
+}
+
+/* A button can keep its own size despite inset, so it gets the body's size explicitly. */
+.row .open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   border: 0;
   border-radius: 0;
   background: none;
-  padding: 8px 12px 8px 0;
-  text-align: left;
+  padding: 0;
+}
+
+.row .title a {
+  position: relative;
+  z-index: 1;
+  color: var(--accent);
 }
 
 .row .title {
@@ -208,6 +229,11 @@ button.icon.busy span {
 .row.closed .title {
   color: var(--muted);
   text-decoration: line-through;
+}
+
+.row.closed .title a {
+  color: inherit;
+  text-decoration-line: underline line-through;
 }
 
 .row.pending {
@@ -303,6 +329,28 @@ dialog fieldset input {
 dialog textarea {
   margin-top: 4px;
   color: var(--text);
+}
+
+/* The web addresses of the Title and Description fields, as links. */
+.links {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.links ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.links a {
+  display: block;
+  min-height: 44px;
+  padding: 11px 0;
+  font-size: 16px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
 }
 
 .chips {

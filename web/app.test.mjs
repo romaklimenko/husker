@@ -43,10 +43,10 @@ class Element {
     this.attributes[name] = value;
   }
   append(...nodes) {
-    this.children.push(...nodes);
+    this.children.push(...nodes.map(textNode));
   }
   replaceChildren(...nodes) {
-    this.children = [...nodes];
+    this.children = nodes.map(textNode);
   }
   showModal() {
     this.open = true;
@@ -66,6 +66,14 @@ class Element {
   text() {
     return [this.textContent, ...this.children.map((child) => child.text())].filter(Boolean).join(" ");
   }
+}
+
+/** A string appended to an element becomes a text node, as in a browser. */
+function textNode(node) {
+  if (typeof node !== "string") return node;
+  const text = new Element("#text");
+  text.textContent = node;
+  return text;
 }
 
 /** A field that changes line breaks when it takes text, as a browser does. */
@@ -90,7 +98,7 @@ const FIELDS = {
 };
 
 // The elements that `web/index.html` hides until the script shows them.
-const HIDDEN = ["app", "pairing", "notice", "more", "pair-error", "sheet-error", "session", "toast"];
+const HIDDEN = ["app", "pairing", "notice", "more", "pair-error", "sheet-error", "session", "toast", "links"];
 
 const row = (id, title, listId, listName, extra = {}) => ({
   id,
@@ -291,7 +299,7 @@ const waiting = (page) => withClass(page, "row adding");
 
 /** Opens the sheet of the row at this position. */
 async function openSheet(page, position) {
-  await withClass(page, "body")[position].fire("click");
+  await withClass(page, "open")[position].fire("click");
   assert.equal(page.$("sheet").open, true);
 }
 
@@ -1468,7 +1476,8 @@ test("signing out leaves nothing of the tasks, and old answers belong to nobody"
   page.$("refresh").fire("click");
   await settle();
   await openSheet(page, 1);
-  page.$("task-title").value = "Half a thought";
+  page.$("task-title").value = "Half a thought https://example.com/half";
+  page.$("task-title").fire("input");
   page.$("sheet-form").fire("submit");
   page.$("add-title").value = "Not sent yet";
   await settle();
@@ -1485,6 +1494,8 @@ test("signing out leaves nothing of the tasks, and old answers belong to nobody"
   assert.equal(page.$("session").textContent, "");
   assert.equal(page.$("toast-text").textContent, "", "the last message could name a task");
   assert.equal(page.$("sheet").attributes["aria-label"], "", "the sheet is named after no task");
+  assert.equal(page.$("link-list").children.length, 0, "the sheet links to no address of a task");
+  assert.equal(page.$("links").hidden, true);
   assert.equal(page.$("sheet").open, false);
   assert.equal(page.$("task-save").disabled, false, "nothing waits for the old request");
 
@@ -1669,4 +1680,130 @@ test("the height of the keyboard lifts the sheets", async () => {
   Object.assign(viewport, { height: 400, scale: 2 });
   await viewport.fire("resize");
   assert.equal(styles["--keyboard"], "0px");
+});
+
+// Web addresses in task text are links.
+
+const linksIn = (element) => element.all().filter((child) => child.tag === "a");
+
+test("a row draws the addresses of its title as links above the button that opens the sheet", async () => {
+  const view = viewWith("b", { title: "Read https://example.com/a. Then (https://b.dk/x)" });
+  const page = await openPage({ answers: { "GET /api/view": { body: view } } });
+  const [, milk] = withClass(page, "row");
+  const [open, title, meta] = withClass(page, "body")[1].children;
+  assert.equal(open.className, "open");
+  assert.equal(open.tag, "button");
+  assert.equal(title.className, "title");
+  assert.deepEqual(
+    title.children.map((child) => (child.tag === "a" ? `[${child.textContent}]` : child.textContent)),
+    ["Read ", "[https://example.com/a]", ". Then (", "[https://b.dk/x]", ")"],
+    "the text of the title is unchanged, and only the addresses are links",
+  );
+  for (const anchor of linksIn(milk)) {
+    assert.equal(anchor.href, anchor.textContent);
+    assert.equal(anchor.target, "_blank");
+    assert.equal(anchor.rel, "noopener noreferrer");
+  }
+  assert.equal(open.attributes["aria-label"], "Read https://example.com/a. Then (https://b.dk/x) · Inbox");
+  assert.equal(title.attributes["aria-hidden"], undefined, "a screen reader reaches the links");
+  assert.equal(meta.attributes["aria-hidden"], "true", "the list name is read once, as part of the button's name");
+
+  await open.fire("click");
+  assert.equal(page.$("sheet").open, true, "the button opens the sheet");
+  assert.equal(page.$("task-title").value, "Read https://example.com/a. Then (https://b.dk/x)");
+});
+
+test("a row without an address keeps its title as text that a screen reader reads once", async () => {
+  const page = await openPage();
+  const [open, title] = withClass(page, "body")[0].children;
+  assert.equal(linksIn(page.$("rows")).length, 0);
+  assert.equal(title.textContent || title.text(), "Overdue report");
+  assert.equal(title.attributes["aria-hidden"], "true");
+  assert.equal(open.attributes["aria-label"], "Overdue report · Work · 2026-11-10 Tue W46");
+});
+
+test("a link of a row keeps the focus after the rows are drawn again", async () => {
+  const view = viewWith("c", { title: "Call https://a.dk and https://b.dk" });
+  const page = await openPage({ answers: { "GET /api/view": { body: view } } });
+  const focused = [];
+  Element.prototype.focus = function () {
+    focused.push(this);
+  };
+  const call = withClass(page, "row")[2];
+  const second = linksIn(call)[1];
+  second.closest = () => call;
+  globalThis.document.activeElement = second;
+  await page.$("refresh").fire("click");
+  await settle();
+  delete Element.prototype.focus;
+  // The row is drawn when the refresh starts and again when its answer arrives.
+  assert.ok(focused.length > 0);
+  for (const element of focused) {
+    assert.equal(element.textContent, "https://b.dk", "the second link of the same row has the focus again");
+    assert.equal(element.dataset.focus, "link-1");
+    assert.notEqual(element, second, "the row was drawn anew");
+  }
+});
+
+test("the button that opens a sheet keeps the focus after the rows are drawn again", async () => {
+  const page = await openPage();
+  const focused = [];
+  Element.prototype.focus = function () {
+    focused.push(this);
+  };
+  const milk = withClass(page, "row")[1];
+  const open = withClass(page, "open")[1];
+  open.closest = () => milk;
+  globalThis.document.activeElement = open;
+  await page.$("refresh").fire("click");
+  await settle();
+  delete Element.prototype.focus;
+  assert.ok(focused.length > 0);
+  for (const element of focused) {
+    assert.equal(element.className, "open");
+    assert.notEqual(element, open, "the row was drawn anew");
+  }
+  assert.equal(focused.at(-1), withClass(page, "open")[1], "the button of the same task");
+});
+
+test("the sheet lists the addresses of its fields once, and follows the typing", async () => {
+  const view = viewWith("c", {
+    title: "Call https://a.dk/x",
+    description: "See https://b.dk and https://a.dk/x and https://b.dk.",
+  });
+  const page = await openPage({ answers: { "GET /api/view": { body: view } } });
+  assert.equal(page.$("links").hidden, true);
+  await openSheet(page, 2);
+  assert.equal(page.$("links").hidden, false);
+  assert.equal(page.$("label-links").textContent, "web_links");
+  const listed = () => page.$("link-list").children.map((item) => linksIn(item).map((anchor) => anchor.href).join());
+  assert.deepEqual(listed(), ["https://a.dk/x", "https://b.dk"], "title first, each address once");
+  const [anchor] = linksIn(page.$("link-list"));
+  assert.equal(anchor.target, "_blank");
+  assert.equal(anchor.rel, "noopener noreferrer");
+
+  page.$("task-title").value = "Call https://c.dk";
+  await page.$("task-title").fire("input");
+  assert.deepEqual(listed(), ["https://c.dk", "https://b.dk", "https://a.dk/x"], "unsaved text counts");
+  assert.equal(sent(page, "PATCH").length, 0, "typing sends nothing");
+
+  page.$("task-title").value = "Call Ann";
+  page.$("task-description").value = "No address";
+  await page.$("task-description").fire("input");
+  assert.equal(page.$("links").hidden, true);
+  assert.equal(page.$("link-list").children.length, 0);
+
+  // Another task without addresses opens without the list of the one before.
+  await page.$("sheet-close").fire("click");
+  await openSheet(page, 1);
+  assert.equal(page.$("links").hidden, true);
+});
+
+test("a sheet that cannot save still lists its links", async () => {
+  const view = { ...viewWith("a", { description: "https://example.com/report" }), write: false };
+  const page = await openPage({ answers: { "GET /api/view": { body: view } } });
+  await openSheet(page, 0);
+  assert.equal(page.$("task-save").hidden, true);
+  assert.equal(page.$("links").hidden, false);
+  assert.equal(linksIn(page.$("link-list"))[0].href, "https://example.com/report");
 });

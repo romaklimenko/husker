@@ -248,6 +248,7 @@ pub fn tr(language: Language, key: &str) -> &'static str {
         "web_filter" => ("Show the tasks of a list", "Vis opgaverne på en liste"),
         "web_menu" => ("Menu", "Menu"),
         "web_show_more" => ("Show more", "Vis flere"),
+        "web_links" => ("Links", "Links"),
         "web_read_only" => ("Read only", "Kun læsning"),
         "web_offline" => (
             "No connection to the server.",

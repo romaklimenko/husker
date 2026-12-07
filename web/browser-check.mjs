@@ -62,6 +62,8 @@ const passed = [];
 const notes = [];
 const pageLog = [];
 const questions = [];
+// The tabs that the browser opened, by target id, with their current address.
+const tabs = new Map();
 
 // The server settings come from this script only, never from the caller's environment.
 const baseEnv = { ...process.env };
@@ -337,7 +339,7 @@ async function choose(selector, value) {
 }
 
 async function openSheet(title) {
-  await tap(`${row(title)}?.querySelector(".body")`, `the row ${title}`);
+  await tap(`${row(title)}?.querySelector(".open")`, `the row ${title}`);
   await waitFor(`${q("#sheet")}.open`, `the sheet of ${title}`);
 }
 
@@ -389,6 +391,9 @@ async function main() {
       pageLog.push(`console.${event.params.type}: ${event.params.args.map((arg) => arg.value ?? arg.description).join(" ")}`);
     } else if (event.method === "Log.entryAdded" && ["error", "warning"].includes(event.params.entry.level)) {
       pageLog.push(`log ${event.params.entry.source}: ${event.params.entry.text} ${event.params.entry.url ?? ""}`);
+    } else if (event.method === "Target.targetCreated" || event.method === "Target.targetInfoChanged") {
+      const info = event.params.targetInfo;
+      if (info.type === "page" && info.targetId !== targetId) tabs.set(info.targetId, info);
     } else if (event.method === "Page.javascriptDialogOpening") {
       // The page asks before a link replaces a pairing. The check answers yes.
       questions.push(event.params.message);
@@ -396,6 +401,7 @@ async function main() {
     }
   };
   for (const domain of ["Page", "Runtime", "Log", "Network", "DOM", "Accessibility"]) await cdp.send(`${domain}.enable`, {}, session);
+  await cdp.send("Target.setDiscoverTargets", { discover: true });
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, session);
   await cdp.send(
     "Emulation.setUserAgentOverride",
@@ -609,6 +615,94 @@ async function main() {
   await tap(q("#toast-undo"), "Undo");
   await waitFor(`${row("Pay rent")} !== null`, "the row back after Undo");
   passed.push("Trash offers Undo and Undo restores the task");
+
+  // A web address in a task is a link. It points at this server, so nothing leaves the computer.
+  const address = `${origin}/api/health`;
+  const inboxId = await evaluate(`[...${q("#add-list")}.options].find((option) => option.textContent === "Inbox").value`);
+  await choose("#add-list", inboxId);
+  await tap(q("#add-title"), "the add field");
+  await type(`Check ${address}.`);
+  await pressEnter();
+  const linkTitle = `Check ${address}.`;
+  await waitFor(`${row(linkTitle)} !== null && !${row(linkTitle)}.classList.contains("pending")`, "the task with an address");
+  const anchor = await evaluate(`(() => {
+    const links = [...${row(linkTitle)}.querySelectorAll(".title a")];
+    return links.map((link) => ({ href: link.getAttribute("href"), text: link.textContent, target: link.target, rel: link.rel }));
+  })()`);
+  check(
+    "a row draws the address of its title as a link without the full stop",
+    anchor.length === 1 && anchor[0].href === address && anchor[0].text === address && anchor[0].target === "_blank" && anchor[0].rel === "noopener noreferrer",
+    JSON.stringify(anchor),
+  );
+  await shot("link-in-row");
+  // Where a finger lands: on the address, the link. On the word Check, the button that opens the sheet.
+  const landing = await evaluate(`(() => {
+    const row = ${row(linkTitle)};
+    row.scrollIntoView({ block: "center" });
+    const centre = (box) => [box.left + box.width / 2, box.top + box.height / 2];
+    const link = row.querySelector(".title a");
+    const word = document.createRange();
+    word.setStart(row.querySelector(".title").firstChild, 0);
+    word.setEnd(row.querySelector(".title").firstChild, 5);
+    const onLink = document.elementFromPoint(...centre(link.getBoundingClientRect()));
+    const onWord = document.elementFromPoint(...centre(word.getBoundingClientRect()));
+    const [x, y] = centre(word.getBoundingClientRect());
+    return { link: onLink === link, word: onWord === row.querySelector(".open"), hit: onWord?.className, x, y };
+  })()`);
+  check("a tap on the address lands on the link", landing.link);
+  check("a tap on the rest of the title lands on the button that opens the sheet", landing.word, String(landing.hit));
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await cdp.send("Input.dispatchMouseEvent", { type, x: landing.x, y: landing.y, button: "left", clickCount: 1 }, session);
+  }
+  await waitFor(`${q("#sheet")}.open`, "the sheet opened next to the address");
+  check("the sheet lists the address of the title", (await evaluate(`[...document.querySelectorAll("#link-list a")].map((link) => link.getAttribute("href")).join()`)) === address);
+  await tap(q("#task-description"), "the description field");
+  await type("Notes: https://example.org/notes and the same check " + address);
+  check(
+    "the sheet lists each address once, title first, while the user types",
+    (await evaluate(`[...document.querySelectorAll("#link-list a")].map((link) => link.getAttribute("href")).join()`)) === `${address},https://example.org/notes`,
+  );
+  await evaluate(`document.activeElement.blur()`);
+  await shot("links-in-sheet");
+  unnamed = await unnamedControls();
+  check("every control of a sheet with links has a name", unnamed.length === 0, unnamed.join(", "));
+
+  // A link opens in a new tab. The sheet stays open with the typed text, and the new tab cannot reach the page.
+  await tap(q("#link-list a"), "the first link in the sheet");
+  let opened = null;
+  for (let attempt = 0; attempt < 100 && !opened; attempt += 1) {
+    opened = [...tabs.values()].find((info) => info.url === address) ?? null;
+    if (!opened) await sleep(50);
+  }
+  check("a link in the sheet opens its address in a new tab", opened !== null, JSON.stringify([...tabs.values()]));
+  check("the new tab cannot reach the page", opened?.canAccessOpener === false, JSON.stringify(opened));
+  const other = (await cdp.send("Target.attachToTarget", { targetId: opened.targetId, flatten: true })).sessionId;
+  const referrer = await cdp.send("Runtime.evaluate", { expression: "document.referrer", returnByValue: true }, other);
+  check("the new tab gets no referrer", referrer.result.value === "", JSON.stringify(referrer.result));
+  await cdp.send("Target.closeTarget", { targetId: opened.targetId });
+  await cdp.send("Target.activateTarget", { targetId });
+  check(
+    "the sheet stays open with the typed text after a link opened",
+    (await evaluate(`${q("#sheet")}.open`)) && (await evaluate(`${q("#task-description")}.value`)).startsWith("Notes: https://example.org/notes"),
+  );
+  await tap(q("#task-save"), "Save");
+  await waitFor(`!${q("#sheet")}.open`, "the sheet closed after Save");
+
+  // A tap on the address in the row opens a tab too, and not the sheet.
+  tabs.clear();
+  await tap(`${row(linkTitle)}.querySelector(".title a")`, "the address in the row");
+  opened = null;
+  for (let attempt = 0; attempt < 100 && !opened; attempt += 1) {
+    opened = [...tabs.values()].find((info) => info.url === address) ?? null;
+    if (!opened) await sleep(50);
+  }
+  check("a tap on the address in a row opens a new tab", opened !== null, JSON.stringify([...tabs.values()]));
+  await cdp.send("Target.closeTarget", { targetId: opened?.targetId });
+  await cdp.send("Target.activateTarget", { targetId });
+  await sleep(300);
+  check("a tap on the address in a row does not open the sheet", !(await evaluate(`${q("#sheet")}.open`)));
+  unexpected = unexpectedLog();
+  check("no script errors around links", unexpected.length === 0, unexpected.join(" | "));
 
   // 6. History and Trash.
   await openMenu();

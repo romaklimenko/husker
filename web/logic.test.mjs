@@ -7,7 +7,9 @@ import {
   appendPage,
   drawable,
   filterGroups,
+  findLinks,
   findRow,
+  linkParts,
   localDate,
   newId,
   patchRow,
@@ -153,4 +155,67 @@ test("a new task id is 32 lowercase hexadecimal characters", () => {
   assert.match(id, /^[0-9a-f]{32}$/);
   assert.notEqual(id, newId());
   assert.equal(newId((bytes) => bytes.fill(255)), "f".repeat(32));
+});
+
+// The cases of the Rust tests of `find_links` in `src/links.rs`. Both rules must agree.
+const addresses = (text) => findLinks(text).map((link) => link.address);
+
+test("findLinks finds http and https addresses in any letter case", () => {
+  assert.deepEqual(addresses("Read https://example.com/a and HTTP://Example.com/B?x=1#top"), [
+    "https://example.com/a",
+    "HTTP://Example.com/B?x=1#top",
+  ]);
+  assert.deepEqual(addresses("https://example.com"), ["https://example.com"]);
+  assert.deepEqual(addresses('a\thttps://a.dk\nhttps://b.dk<c>"https://c.dk"`https://d.dk`'), [
+    "https://a.dk",
+    "https://b.dk",
+    "https://c.dk",
+    "https://d.dk",
+  ]);
+  assert.deepEqual(addresses("https://a.dk\u00a0b https://c.dk\u0085d"), ["https://a.dk", "https://c.dk"], "a no-break space and NEL end an address");
+});
+
+test("findLinks leaves out trailing punctuation and unmatched brackets", () => {
+  assert.deepEqual(addresses("(see https://example.com/a.)"), ["https://example.com/a"]);
+  assert.deepEqual(addresses("Read https://en.wikipedia.org/wiki/Rust_(programming_language), then decide"), [
+    "https://en.wikipedia.org/wiki/Rust_(programming_language)",
+  ]);
+  assert.deepEqual(addresses("[docs](https://example.com/docs) **https://b.dk/x**!?"), ["https://example.com/docs", "https://b.dk/x"]);
+  assert.deepEqual(addresses("{https://example.com/{id}} 'https://c.dk/';"), ["https://example.com/{id}", "https://c.dk/"]);
+});
+
+test("findLinks ignores schemes inside words, empty addresses, and other schemes", () => {
+  assert.deepEqual(addresses("xhttps://example.com"), []);
+  assert.deepEqual(addresses("æhttps://example.com"), []);
+  assert.deepEqual(addresses("½https://example.com"), [], "a number that is not a digit counts as part of a word");
+  assert.deepEqual(addresses("https:// and http://. and https"), []);
+  assert.deepEqual(addresses("mailto:anna@example.com ftp://example.com www.example.com"), []);
+  assert.deepEqual(addresses("https://a.dkhttps://b.dk"), ["https://a.dkhttps://b.dk"]);
+  assert.deepEqual(addresses("htt\u017fp://a.dk http\u017f://b.dk"), [], "only ASCII letters spell the scheme");
+});
+
+test("findLinks keeps non-ASCII text and gives string indices", () => {
+  const text = "Æbler 🍎: https://da.wikipedia.org/wiki/Æble.";
+  const [link] = findLinks(text);
+  assert.equal(link.address, "https://da.wikipedia.org/wiki/Æble");
+  assert.equal(text.slice(link.start, link.end), link.address);
+  assert.deepEqual(addresses("🍎https://a.dk"), ["https://a.dk"], "an emoji is not part of a word");
+  assert.deepEqual(addresses(null), []);
+});
+
+test("findLinks trims a long run of closing brackets in linear time", () => {
+  const started = Date.now();
+  assert.deepEqual(addresses(`https://a.dk/${")".repeat(50000)}`), ["https://a.dk/"]);
+  assert.ok(Date.now() - started < 500);
+});
+
+test("linkParts splits a text into plain parts and addresses", () => {
+  assert.deepEqual(linkParts("Read https://a.dk/x. Then https://b.dk"), [
+    { text: "Read " },
+    { text: "https://a.dk/x", address: "https://a.dk/x" },
+    { text: ". Then " },
+    { text: "https://b.dk", address: "https://b.dk" },
+  ]);
+  assert.deepEqual(linkParts("Buy milk"), [{ text: "Buy milk" }]);
+  assert.deepEqual(linkParts(""), []);
 });

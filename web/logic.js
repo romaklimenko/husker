@@ -111,3 +111,94 @@ export function newId(random = (bytes) => crypto.getRandomValues(bytes)) {
   const bytes = random(new Uint8Array(16));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
+
+// The scheme of a web address in any ASCII letter case. Without the `u` flag,
+// `i` does not match `ſ` (U+017F) as `s`, as the terminal's rule does not.
+const SCHEME = /https?:\/\//iy;
+// A web address ends before whitespace, a control character, `<`, `>`, `"`, or a backtick.
+const ADDRESS_END = /[\p{White_Space}\p{Cc}<>"`]/u;
+// A scheme right after a letter or a number is part of a word.
+const WORD = /^[\p{Alphabetic}\p{N}]$/u;
+// A closing bracket and its opening one.
+const BRACKETS = new Map([
+  [")", "("],
+  ["]", "["],
+  ["}", "{"],
+]);
+
+/** Removes trailing punctuation and closing brackets without an opening match. */
+function trimAddress(address) {
+  const counts = new Map();
+  for (const [close, open] of BRACKETS) {
+    let opens = 0;
+    let closes = 0;
+    for (const character of address) {
+      if (character === open) opens += 1;
+      else if (character === close) closes += 1;
+    }
+    counts.set(close, { opens, closes });
+  }
+  let end = address.length;
+  while (end > 0) {
+    const last = address[end - 1];
+    const count = counts.get(last);
+    let remove;
+    if (count) {
+      remove = count.closes > count.opens;
+      if (remove) count.closes -= 1;
+    } else {
+      remove = ".,:;!?'*".includes(last);
+    }
+    if (!remove) break;
+    end -= 1;
+  }
+  return address.slice(0, end);
+}
+
+/**
+ * The web addresses of a text, in order, as `{ start, end, address }` with
+ * string indices. The rule is the terminal's (`find_links` in `src/links.rs`):
+ * an address starts with the scheme http or https and `://`, at the start of the text or
+ * after a character that is not a letter or a number. It ends before
+ * whitespace, a control character, `<`, `>`, `"`, or a backtick. Trailing
+ * punctuation and unmatched closing brackets are left out, and something must
+ * follow `://`.
+ */
+export function findLinks(text) {
+  const links = [];
+  if (typeof text !== "string") return links;
+  let previous = "";
+  let skipTo = 0;
+  let start = 0;
+  for (const character of text) {
+    const here = start;
+    start += character.length;
+    const afterWord = WORD.test(previous);
+    previous = character;
+    if (here < skipTo || afterWord) continue;
+    SCHEME.lastIndex = here;
+    const scheme = SCHEME.exec(text);
+    if (!scheme) continue;
+    const rest = text.slice(here);
+    const length = rest.search(ADDRESS_END);
+    const address = trimAddress(length < 0 ? rest : rest.slice(0, length));
+    if (address.length > scheme[0].length) {
+      links.push({ start: here, end: here + address.length, address });
+      skipTo = here + address.length;
+    }
+  }
+  return links;
+}
+
+/** A text as parts in order: `{ text }` for plain text and `{ text, address }` for a web address. */
+export function linkParts(text) {
+  const parts = [];
+  let at = 0;
+  for (const link of findLinks(text)) {
+    if (link.start > at) parts.push({ text: text.slice(at, link.start) });
+    parts.push({ text: link.address, address: link.address });
+    at = link.end;
+  }
+  if (typeof text === "string" && at < text.length) parts.push({ text: text.slice(at) });
+  return parts;
+}

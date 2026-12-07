@@ -1058,6 +1058,10 @@ underline addresses. Underlining doesn't change your text, and Husker
 saves each address exactly as you typed it. There's no Husker key or
 setting for opening addresses.
 
+If you use the online server, its phone page shows the same addresses
+as links. See
+[Open a web address on the phone page](online.md#open-a-web-address-on-the-phone-page).
+
 ### Write addresses that Husker underlines
 
 Start an address with `http://` or `https://`. Capital letters work too,

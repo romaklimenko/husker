@@ -3084,7 +3084,7 @@ fn the_page_shows_only_catalog_text_and_never_writes_markup() {
         .filter(|asset| !asset.path.ends_with(".png"))
         .map(|asset| asset.body.len())
         .sum();
-    assert!(total < 60 * 1024, "the page files have {total} bytes");
+    assert!(total < 72 * 1024, "the page files have {total} bytes");
 }
 
 #[tokio::test]

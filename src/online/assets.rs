@@ -107,6 +107,7 @@ pub const WEB_KEYS: &[&str] = &[
     "web_filter",
     "web_menu",
     "web_show_more",
+    "web_links",
     "web_read_only",
     "web_offline",
     "web_saved_view",

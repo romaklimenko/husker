@@ -705,7 +705,9 @@ heading ends with the number of tasks under it, such as
 A row shows the title of a task. Below the title, in smaller text, the
 row shows the task's list while the list filter is on `All tasks`. Rows
 under Earlier, Done today, and Cancelled today also show the planned
-date, such as `Work · 2026-11-10 Tue W46`.
+date, such as `Work · 2026-11-10 Tue W46`. A web address in the title
+shows as an underlined link. See
+[Open a web address on the phone page](#open-a-web-address-on-the-phone-page).
 
 The top of the phone page holds these controls:
 
@@ -848,9 +850,10 @@ what the server has.
 ## Change a task on the phone page
 
 Tap the row of a task on the phone page to open a panel with the task.
-The panel shows the `Title` and `Description` fields, the `Planned date`
-buttons with a date field below them, the task's list, and a row of
-buttons. The phone's keyboard stays closed until you tap a field.
+The panel shows the `Title` and `Description` fields, the `Links` list
+when the task holds a web address, the `Planned date` buttons with a
+date field below them, the task's list, and a row of buttons. The
+phone's keyboard stays closed until you tap a field.
 
 The buttons at the lower edge of the panel, from `Save` to `Close`, stay
 in place while you scroll the fields above them. `Save` therefore stays
@@ -927,11 +930,56 @@ back. After the 6 seconds, restore the task from Trash. See
 In Danish, the message is `Flyttet til papirkurven` and the button is
 `Fortryd`.
 
-In Trash, and on a phone that can only read, the panel shows the title
-and the description, and its only button is `Close`.
+In Trash, and on a phone that can only read, the panel shows the title,
+the description, and the `Links` list, and its only button is `Close`.
 
 If a change in the panel fails, see
 [Repeat a failed change on the phone page](#repeat-a-failed-change-on-the-phone-page).
+
+## Open a web address on the phone page
+
+Tap an underlined web address in a task to open it. The address opens
+in a new browser tab. If you added the phone page to the home screen,
+the address opens in the phone's browser. The phone page stays open
+behind the new tab, so you can go back to your tasks.
+
+The phone page finds the same web addresses as Husker in the terminal.
+An address starts with `http://` or `https://`. Punctuation right after
+an address, such as a full stop or a comma, isn't part of the address.
+For example, the title `Read https://example.com/guide.` links to
+`https://example.com/guide`. Text such as `www.example.com` or
+`mailto:anna@example.com` isn't a link. For the full rule, see
+[Write addresses that Husker underlines](usage.md#write-addresses-that-husker-underlines).
+
+You find the links in two places on the phone page:
+
+| Place | Links |
+| --- | --- |
+| A row in All tasks, History, or Trash | Each web address in the title. A tap on the address opens it. A tap on the rest of the title, or on the text below it, opens the task's panel. |
+| The `Links` list in a task's panel, below `Description` | Each web address in `Title` and `Description`, title first. An address that appears twice is listed once. |
+
+The `Links` list has the same label in Danish.
+
+A row shows only the title of a task. To open an address in the
+description, tap the row to open the panel, then tap the address under
+`Links`.
+
+If a title is one long address, the link fills most of the row. To open
+the task's panel, tap the empty space after the end of the address. You
+can also tap the list name or the date below the title, if the row shows
+one.
+
+The `Links` list follows what you type. For example, type an address
+into `Description`, and the address shows under `Links` before you tap
+`Save`. Opening a link doesn't save your changes or drop them. When you
+come back, the panel is still open with your text, and you can tap
+`Save`. The panel in Trash and on a phone that can only read shows the
+`Links` list too.
+
+The phone page opens every link without a referrer. A referrer is the
+address of the page you came from, which the browser normally sends to
+the site you open. The linked site therefore doesn't learn the address
+of your online server.
 
 ## Repeat a failed change on the phone page
 
