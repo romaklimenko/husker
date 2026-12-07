@@ -4,7 +4,9 @@
 Define the phone page that the online server serves at `/`, and the JSON API under `/api` behind it.
 Describe the page files, views, task changes, pairing with `husker pair`, the session cookie, and how the page behaves on a phone.
 The online-server spec owns the server's settings and access tokens. The device-sync spec owns the sync file format.
+
 ## Requirements
+
 ### Requirement: The online server serves the page files
 
 The online server SHALL serve the phone page at `/` and its files without an access token.
@@ -353,7 +355,7 @@ The phone page SHALL open on the view All tasks and offer the actions in this ta
 | Filter by list | A list selector above the rows. The page hides the rows of other lists and counts each group again. |
 | Add a task | A text field and a list selector above the rows. The list selector starts on the filtered list, or else on `suggested_list`. A list the user chooses there stays chosen until the filter or the view changes. |
 | Close or reopen a task | A tap on the row's checkbox, or a button in the sheet. |
-| Open a task | A tap on the row. A sheet shows the title, the description, the planned date, and the list. The sheet opens without a text field in focus, so the phone's keyboard stays closed. |
+| Open a task | A tap on the row outside a web address. A sheet shows the title, the description, the planned date, and the list. The sheet opens without a text field in focus, so the phone's keyboard stays closed. |
 | Set the planned date | In the sheet: a button for Today, Tomorrow, Next Monday, or no date. Or a date in the date field, sent with Save. |
 | Move to another list | In the sheet: a list selector. |
 | Edit the text | In the sheet: the title and description fields and Save. |
@@ -649,3 +651,55 @@ When the page draws the rows again, the control of a row that had the focus gets
 - **WHEN** a screen reader user activates the checkbox of a task
 - **THEN** the checkbox has a name that says what it does, and the focus stays on the checkbox of that task after the row is drawn again
 
+### Requirement: The page links web addresses in rows
+
+The phone page SHALL draw each web address in the title of a row in All tasks, History, and Trash as a link to that address.
+The terminal-interface requirement `Find web addresses in task text` defines which text is a web address.
+The link shows the address as the task holds it, underlined. The rest of the title stays plain text, and the text of the row does not change.
+A tap on the link opens the address in a new browser tab or window, as the requirement `The page opens links in a new tab` defines. A tap elsewhere on the row opens the task's sheet. The checkbox and the Restore button keep their own actions.
+The row of a new task that the server has not confirmed yet shows its title as plain text.
+The control that opens the sheet has the title and the list or date line of the row as its name for assistive technology.
+
+#### Scenario: Open an address from a row
+
+- **WHEN** a task has the title `Read https://example.com/a.` and the user taps the address in its row
+- **THEN** the browser opens `https://example.com/a` in a new tab, and the sheet does not open
+
+#### Scenario: Open the sheet next to an address
+
+- **WHEN** a task has the title `Read https://example.com/a.` and the user taps the word `Read` in its row
+- **THEN** the sheet of the task opens, and no tab opens
+
+#### Scenario: Keep a title without an address
+
+- **WHEN** a task has the title `Call www.example.com`
+- **THEN** the row shows the title as plain text with no link
+
+### Requirement: The sheet lists the web addresses of its task
+
+The phone page SHALL show, below the Description field of a sheet, a list with the label `Links`, in English and in Danish, that holds a link to each web address in the Title and Description fields.
+The list holds the addresses of the Title field first, then those of the Description field, in the order they appear. An address that appears more than once is listed once.
+The list follows the text that the fields hold now, including text that the user typed and has not saved. It changes while the user types.
+The list is hidden when the fields hold no web address. It shows in a sheet that cannot save too: in Trash, and when the access allows no changes.
+A tap on a link opens the address as the requirement `The page opens links in a new tab` defines. Signing out empties the list.
+
+#### Scenario: List a repeated address once
+
+- **WHEN** a task has the title `Read the article` and the description `See https://example.com/a and https://example.com/a`, and the user opens its sheet
+- **THEN** the sheet shows `Links` with one link to `https://example.com/a`
+
+#### Scenario: Follow the typing
+
+- **WHEN** the user types ` https://b.dk` at the end of the Title field of a task whose Title and Description fields hold no web address
+- **THEN** the `Links` list shows a link to `https://b.dk` before the user saves
+
+### Requirement: The page opens links in a new tab
+
+The phone page SHALL open every link to a web address with `target="_blank"` and `rel="noopener noreferrer"`.
+The phone page stays open with its rows, the open sheet, if any, and the text in its fields. Opening a link sends no request to the online server and changes nothing in the sheet. The linked site cannot reach the phone page and gets no `Referer` header from it.
+The link goes to the address as the task holds it. The browser encodes characters outside ASCII, such as `Æ`, when it opens the address.
+
+#### Scenario: Return after opening a link from the sheet
+
+- **WHEN** the user types a new description in the sheet, taps a link in the `Links` list, and returns to the phone page
+- **THEN** the sheet is open and the Description field holds the typed text
