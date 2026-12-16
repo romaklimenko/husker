@@ -1,36 +1,72 @@
 :root {
   color-scheme: light dark;
-  --background: #ffffff;
-  --surface: #f3f4f6;
-  --text: #111827;
-  --muted: #6b7280;
-  --line: #e5e7eb;
-  --accent: #2563eb;
+  --background: #f8f9fb;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --surface-press: rgba(15, 23, 42, 0.05);
+  --glass: rgba(248, 249, 251, 0.86);
+  --dock: rgba(255, 255, 255, 0.92);
+  --text: #171a20;
+  --text-secondary: #4a5260;
+  --muted: #5c6473;
+  --line: rgba(17, 24, 39, 0.08);
+  --line-strong: rgba(17, 24, 39, 0.14);
+  --accent: #1d5fd1;
+  --accent-solid: #1d5fd1;
+  --accent-soft: rgba(29, 95, 209, 0.1);
   --accent-text: #ffffff;
-  --danger: #b91c1c;
-  --heading: #92400e;
+  --danger: #c12828;
+  --danger-soft: rgba(193, 40, 40, 0.1);
+  --heading: #565e6d;
+  --heading-overdue: #b53827;
+  --heading-today: #935205;
+  --check-border: #9da6b5;
+  --toast-bg: #1e2127;
+  --toast-text: #f3f5f8;
+  --toast-accent: #7ab3ff;
+  --shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --sheet-shadow: 0 -10px 36px rgba(15, 23, 42, 0.14);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #111827;
-    --surface: #1f2937;
-    --text: #f9fafb;
-    --muted: #9ca3af;
-    --line: #374151;
+    --background: #1c1e21;
+    --surface: #25282e;
+    --surface-2: #2f333b;
+    --surface-press: rgba(255, 255, 255, 0.06);
+    --glass: rgba(28, 30, 33, 0.84);
+    --dock: rgba(40, 44, 52, 0.9);
+    --text: #eceef2;
+    --text-secondary: #b4bcc8;
+    --muted: #939ba9;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.14);
     --accent: #60a5fa;
-    --accent-text: #111827;
-    --danger: #f87171;
-    --heading: #fbbf24;
+    --accent-solid: #2563eb;
+    --accent-soft: rgba(96, 165, 250, 0.15);
+    --accent-text: #ffffff;
+    --danger: #ff8282;
+    --danger-soft: rgba(255, 130, 130, 0.13);
+    --heading: #98a1b0;
+    --heading-overdue: #ee8f7e;
+    --heading-today: #e6b85c;
+    --check-border: #6c7584;
+    --toast-bg: #2e333c;
+    --toast-text: #f3f5f8;
+    --toast-accent: #78b3ff;
+    --shadow: 0 14px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    --sheet-shadow: 0 -12px 40px rgba(0, 0, 0, 0.52);
   }
 }
 
 * {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html {
   -webkit-text-size-adjust: 100%;
+  background: var(--background);
 }
 
 body {
@@ -38,9 +74,9 @@ body {
   min-height: 100dvh;
   background: var(--background);
   color: var(--text);
-  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-    env(safe-area-inset-left);
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 [hidden] {
@@ -62,51 +98,177 @@ select,
 input,
 textarea {
   min-height: 44px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--surface-2);
+  padding: 0 14px;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
 }
 
 textarea {
-  padding: 10px 12px;
+  padding: 12px 14px;
   width: 100%;
   resize: vertical;
+  line-height: 1.5;
+}
+
+textarea:disabled {
+  resize: none;
 }
 
 button {
   cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease, border-color 0.15s ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-solid);
+  border-color: transparent;
   color: var(--accent-text);
   font-weight: 600;
 }
 
 button.danger {
+  background: var(--danger-soft);
   color: var(--danger);
+  font-weight: 500;
+}
+
+.glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+
+.glyph svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Custom downward chevron for borderless and pill selects. */
+.chevron {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-right: 1.8px solid var(--muted);
+  border-bottom: 1.8px solid var(--muted);
+  transform: translateY(-65%) rotate(45deg);
+  pointer-events: none;
+}
+
+/* --- App shell & translucent sticky header ----------------------------------- */
+
+#app {
+  max-width: 42rem;
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding-bottom: calc(28px + env(safe-area-inset-bottom));
+}
+
+#app.has-add {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: calc(10px + env(safe-area-inset-top)) 12px 10px 18px;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+}
+
+.filter-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.bar select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 32px 0 2px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.filter-wrap .chevron {
+  right: 10px;
+  width: 8px;
+  height: 8px;
+}
+
+.bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
 }
 
 button.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 44px;
+  height: 44px;
   padding: 0;
-  font-size: 20px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
 }
 
-button.icon span {
-  display: inline-block;
+button.icon:active {
+  background: var(--surface-press);
 }
 
 /* The refresh sign turns while a request for the tasks is under way. */
-button.icon.busy span {
-  color: var(--muted);
+button.icon.busy .glyph {
+  color: var(--accent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  button.icon.busy span {
-    animation: turn 1s linear infinite;
+  button.icon.busy .glyph {
+    animation: turn 0.9s linear infinite;
   }
 }
 
@@ -116,71 +278,234 @@ button.icon.busy span {
   }
 }
 
-.bar,
+/* --- Floating bottom quick-add dock ------------------------------------------ */
+
 .add {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(12px + env(safe-area-inset-bottom) + var(--keyboard, 0px));
+  z-index: 4;
+  max-width: calc(42rem - 24px);
+  margin: 0 auto;
   display: flex;
-  gap: 8px;
-  padding: 8px 12px;
-  background: var(--background);
-}
-
-.bar {
-  position: sticky;
-  top: env(safe-area-inset-top);
-  z-index: 2;
-  border-bottom: 1px solid var(--line);
-}
-
-.bar select {
-  flex: 1;
-  min-width: 0;
-  font-weight: 600;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 6px 6px 8px;
+  border-radius: 26px;
+  border: 1px solid var(--line-strong);
+  background: var(--dock);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow: var(--shadow);
 }
 
 .add input {
   flex: 1;
   min-width: 0;
+  min-height: 44px;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  padding: 0 6px 0 10px;
+}
+
+.add input:focus-visible {
+  outline: none;
+}
+
+.add:focus-within {
+  border-color: var(--accent);
+}
+
+.add-list-wrap {
+  position: relative;
+  flex: 0 1 auto;
+  max-width: 34%;
+  min-width: 0;
 }
 
 .add select {
-  max-width: 34%;
+  width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 26px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-weight: 500;
+  appearance: none;
+  -webkit-appearance: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.add-list-wrap .chevron {
+  right: 10px;
+  width: 6px;
+  height: 6px;
 }
 
 .add button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 44px;
+  height: 44px;
   padding: 0;
-  font-size: 22px;
+  border-radius: 999px;
 }
 
+/* --- Notices, headings, and task rows ---------------------------------------- */
+
 .notice {
-  margin: 0;
-  padding: 8px 12px;
+  margin: 6px 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+#rows > .notice {
+  margin: 36px 20px;
+  padding: 0;
+  background: transparent;
+  text-align: center;
   color: var(--muted);
+  font-size: 15px;
 }
 
 .group {
   margin: 0;
-  padding: 14px 12px 4px;
-  font-size: 14px;
+  padding: 24px 20px 6px;
+  font-size: 13px;
   font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.group:first-child {
+  padding-top: 10px;
+}
+
+.group[data-group="overdue"] {
+  color: var(--heading-overdue);
+}
+
+.group[data-group="today"] {
+  color: var(--heading-today);
+}
+
+.group[data-group="done_today"],
+.group[data-group="cancelled_today"] {
+  color: var(--muted);
 }
 
 .row {
+  position: relative;
   display: flex;
-  align-items: stretch;
-  border-bottom: 1px solid var(--line);
+  align-items: center;
+  min-height: 52px;
+  margin: 0 8px;
+  padding-right: 10px;
+  border-radius: 12px;
+  transition: background-color 0.14s ease, opacity 0.18s ease;
 }
 
+.row::after {
+  content: "";
+  position: absolute;
+  left: 52px;
+  right: 12px;
+  bottom: 0;
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+
+/* No trailing hairline right before a new group heading or at the very end. */
+.row:has(+ .group)::after,
+.row:last-child::after {
+  display: none;
+}
+
+.row:active {
+  background: var(--surface-press);
+}
+
+/* Custom rounded-square checkbox modeled on calm iOS task lists. */
 .row .check {
+  position: relative;
   flex: none;
-  width: 52px;
-  min-height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  min-height: 48px;
   border: 0;
-  border-radius: 0;
+  border-radius: 12px;
   background: none;
-  font-size: 22px;
-  color: var(--muted);
+  padding: 0;
+  color: transparent;
+}
+
+.row .check::before {
+  content: "";
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+  border: 1.75px solid var(--check-border);
+  background: transparent;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.row .check:active {
+  transform: none;
+}
+
+.row .check:active:not(:disabled)::before {
+  transform: scale(0.9);
+}
+
+.row .check[data-status="done"]::before {
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
+}
+
+.row .check[data-status="done"]::after {
+  content: "";
+  position: absolute;
+  width: 5.5px;
+  height: 10px;
+  border-right: 2.1px solid var(--accent-text);
+  border-bottom: 2.1px solid var(--accent-text);
+  transform: translateY(-1px) rotate(42deg);
+}
+
+.row .check[data-status="cancelled"]::before {
+  background: var(--muted);
+  border-color: var(--muted);
+}
+
+.row .check[data-status="cancelled"]::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background:
+    linear-gradient(45deg, transparent 41%, var(--background) 41%, var(--background) 59%, transparent 59%),
+    linear-gradient(-45deg, transparent 41%, var(--background) 41%, var(--background) 59%, transparent 59%);
+}
+
+.row .check:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* The open button covers the body. The links of the title lie above it.
@@ -193,7 +518,16 @@ button.icon.busy span {
   flex: 1;
   min-width: 0;
   min-height: 52px;
-  padding: 8px 12px 8px 0;
+  padding: 10px 8px 10px 4px;
+}
+
+/* Trash rows have no checkbox, so the text aligns with a clean left margin. */
+.row.trash-row .body {
+  padding-left: 12px;
+}
+
+.row.trash-row::after {
+  left: 12px;
 }
 
 /* A button can keep its own size despite inset, so it gets the body's size explicitly. */
@@ -204,31 +538,93 @@ button.icon.busy span {
   height: 100%;
   min-height: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: 10px;
   background: none;
   padding: 0;
+}
+
+.row .open:active {
+  transform: none;
+}
+
+.row .title {
+  display: block;
+  font-size: 16px;
+  line-height: 1.38;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 
 .row .title a {
   position: relative;
   z-index: 1;
   color: var(--accent);
-}
-
-.row .title {
-  display: block;
-  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
 }
 
 .row .meta {
   display: block;
+  margin-top: 2px;
   font-size: 13px;
+  line-height: 1.3;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle decorative page mark when a task has a description. */
+.row.has-note:not(.trash-row) .body {
+  padding-right: 30px;
+}
+
+.row .note-mark {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 13px;
+  height: 15px;
+  border: 1.35px solid var(--muted);
+  border-radius: 2.5px;
+  opacity: 0.52;
+  pointer-events: none;
+}
+
+.row.trash-row .note-mark {
+  position: relative;
+  right: auto;
+  top: auto;
+  transform: none;
+  flex: none;
+  margin-left: 4px;
+  margin-right: 4px;
+}
+
+.row .note-mark::before,
+.row .note-mark::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  height: 1.25px;
+  border-radius: 1px;
+  background: var(--muted);
+}
+
+.row .note-mark::before {
+  top: 4px;
+}
+
+.row .note-mark::after {
+  top: 7.5px;
+  right: 4px;
 }
 
 .row.closed .title {
   color: var(--muted);
   text-decoration: line-through;
+  text-decoration-color: var(--muted);
 }
 
 .row.closed .title a {
@@ -236,50 +632,109 @@ button.icon.busy span {
   text-decoration-line: underline line-through;
 }
 
+.row.closed .note-mark {
+  opacity: 0.3;
+}
+
 .row.pending {
-  opacity: 0.6;
+  opacity: 0.55;
 }
 
 /* A new task that the server has not confirmed yet. It lines up with the titles below it. */
 .row.adding {
-  display: block;
-  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  width: calc(100% - 16px);
   min-height: 52px;
-  border-width: 0 0 1px;
-  border-radius: 0;
+  margin: 0 8px;
+  border: 0;
+  border-radius: 12px;
   background: none;
-  padding: 8px 12px 8px 52px;
+  padding: 10px 14px 10px 52px;
   text-align: left;
 }
 
 .row .restore {
   flex: none;
   align-self: center;
-  margin-right: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .more {
   display: block;
-  margin: 12px auto;
+  margin: 18px auto 12px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-weight: 500;
 }
 
+/* --- Pairing screen ---------------------------------------------------------- */
+
 .pairing {
-  max-width: 28rem;
-  margin: 0 auto;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 24px 16px;
+}
+
+.pairing-card {
+  width: 100%;
+  max-width: 26rem;
+  padding: 28px 22px;
+  border-radius: 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.pairing h1 {
+  margin: 0 0 8px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.pairing p {
+  margin: 0 0 18px;
+  color: var(--text-secondary);
+  line-height: 1.5;
 }
 
 .pairing form {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .pairing input {
-  flex: 1;
+  flex: 1 1 11rem;
   min-width: 0;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
 }
+
+.pairing button {
+  flex: 0 0 auto;
+}
+
+.pairing .notice {
+  margin: 14px 0 0;
+}
+
+/* --- Bottom sheets (task detail and menu) ------------------------------------ */
 
 dialog {
   width: min(100vw, 34rem);
@@ -288,14 +743,54 @@ dialog {
   max-height: calc(92dvh - var(--keyboard, 0px));
   margin: auto auto var(--keyboard, 0px);
   border: 0;
-  border-radius: 16px 16px 0 0;
-  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
-  background: var(--background);
+  border-top: 1px solid var(--line-strong);
+  border-radius: 22px 22px 0 0;
+  padding: 10px 18px calc(18px + env(safe-area-inset-bottom));
+  background: var(--surface);
   color: var(--text);
+  box-shadow: var(--sheet-shadow);
 }
 
 dialog::backdrop {
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, 0.46);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: sheet-rise 0.18s cubic-bezier(0.2, 0.9, 0.25, 1);
+  }
+
+  dialog[open]::backdrop {
+    animation: backdrop-fade 0.18s ease;
+  }
+}
+
+@keyframes sheet-rise {
+  from {
+    transform: translateY(20px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes backdrop-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.grabber {
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 14px;
+  border-radius: 999px;
+  background: var(--line-strong);
 }
 
 /* The sheet's form takes the focus when the sheet opens, so no text field opens the keyboard. */
@@ -303,17 +798,15 @@ dialog::backdrop {
   outline: none;
 }
 
-dialog > .notice {
-  padding: 0 0 12px;
-}
-
 dialog label,
 dialog fieldset {
   display: block;
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   padding: 0;
   border: 0;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   color: var(--muted);
 }
 
@@ -322,56 +815,94 @@ dialog label select,
 dialog fieldset input {
   display: block;
   width: 100%;
-  margin-top: 4px;
+  margin-top: 6px;
   color: var(--text);
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+dialog .field-title input {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  padding: 10px 14px;
 }
 
 dialog textarea {
-  margin-top: 4px;
+  margin-top: 6px;
   color: var(--text);
+  font-weight: 400;
+  letter-spacing: normal;
+  min-height: 104px;
+}
+
+#task-due {
+  -webkit-appearance: none;
+  min-height: 44px;
+}
+
+.select-wrap {
+  display: block;
+  position: relative;
+  margin-top: 6px;
+}
+
+.select-wrap select {
+  margin-top: 0;
+  padding-right: 34px;
+  appearance: none;
+  -webkit-appearance: none;
 }
 
 /* The web addresses of the Title and Description fields, as links. */
 .links {
-  margin: 0 0 12px;
-  font-size: 13px;
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--muted);
 }
 
 .links ul {
-  margin: 4px 0 0;
-  padding: 0;
+  margin: 6px 0 0;
+  padding: 2px 12px;
   list-style: none;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.links li + li {
+  border-top: 1px solid var(--line);
 }
 
 .links a {
   display: block;
   min-height: 44px;
   padding: 11px 0;
-  font-size: 16px;
+  font-size: 15px;
+  font-weight: 400;
   color: var(--accent);
   overflow-wrap: anywhere;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
 }
 
 .chips {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin: 4px 0 8px;
+  margin: 6px 0 8px;
 }
 
 .chips button {
   color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  padding: 0 10px;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.actions.column {
-  flex-direction: column;
+.chips button:active {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 /* The buttons of a task's sheet stay at its lower edge while the fields scroll,
@@ -380,51 +911,207 @@ dialog textarea {
   padding-bottom: 0;
 }
 
+#sheet-error {
+  margin: 0 0 10px;
+}
+
 /* A request of the sheet is under way. Its buttons wait for the answer.
    The close button stays in reach, so a slow connection cannot lock the sheet. */
 #sheet-form.saving button:not(#sheet-close) {
-  opacity: 0.6;
+  opacity: 0.5;
   pointer-events: none;
 }
 
 #sheet-form > .actions {
   position: sticky;
   bottom: 0;
-  padding: 8px 0 calc(16px + env(safe-area-inset-bottom));
-  background: var(--background);
+  padding: 12px 0 calc(16px + env(safe-area-inset-bottom));
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
 }
 
-.actions button {
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.action-row.secondary {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.action-row.secondary:not(:has(button:not([hidden]))) {
+  display: none;
+}
+
+.action-row button {
   flex: 1 1 auto;
+  font-size: 15px;
+  font-weight: 500;
 }
 
-.actions button[aria-current="true"] {
-  border-color: var(--accent);
+.action-row.primary-row button {
+  min-height: 46px;
   font-weight: 600;
 }
 
-.toast {
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(12px + env(safe-area-inset-bottom) + var(--keyboard, 0px));
-  z-index: 3;
+.action-row.primary-row #task-save {
+  flex: 1.35 1 auto;
+}
+
+/* --- Menu sheet -------------------------------------------------------------- */
+
+.menu-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.menu-group {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.menu-group button {
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  font-weight: 500;
+}
+
+.menu-group button + button {
+  border-top: 1px solid var(--line);
+}
+
+.menu-group button:active {
+  background: var(--surface-press);
+  transform: none;
+}
+
+.menu-group button[aria-current="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.menu-group button[aria-current="true"]::after {
+  content: "";
+  width: 6px;
+  height: 11px;
+  border-right: 2.2px solid var(--accent);
+  border-bottom: 2.2px solid var(--accent);
+  transform: translateY(-1px) rotate(42deg);
+}
+
+.menu-segment {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.menu-segment button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.menu-segment button[aria-current="true"] {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+
+.session-info {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.menu-footer {
+  display: flex;
+  gap: 8px;
+}
+
+.menu-footer button {
+  flex: 1 1 0;
+  min-height: 46px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* --- Floating toast pill ----------------------------------------------------- */
+
+.toast {
+  position: fixed;
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  bottom: calc(14px + env(safe-area-inset-bottom) + var(--keyboard, 0px));
+  z-index: 5;
+  max-width: calc(42rem - 28px);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 8px 8px 8px 16px;
-  border-radius: 12px;
-  background: var(--text);
-  color: var(--background);
+  border-radius: 16px;
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  box-shadow: var(--shadow);
+}
+
+.toast.above-dock {
+  bottom: calc(78px + env(safe-area-inset-bottom) + var(--keyboard, 0px));
 }
 
 .toast span {
   flex: 1;
+  font-size: 14px;
+  line-height: 1.35;
 }
 
 .toast button {
+  min-height: 44px;
   background: none;
-  border-color: transparent;
-  color: var(--background);
+  border: 0;
+  border-radius: 10px;
+  color: var(--toast-accent);
+  font-size: 15px;
   font-weight: 600;
+  padding: 0 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .row,
+  .row .check::before {
+    transition: none;
+  }
+
+  button:active:not(:disabled),
+  .row .check:active:not(:disabled)::before {
+    transform: none;
+  }
 }

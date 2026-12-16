@@ -465,6 +465,23 @@ async function main() {
   const rent = groups[0].rows[0];
   check("an earlier task shows its planned date", rent.title === "Pay rent" && rent.meta.includes(isoDate(-3)), JSON.stringify(rent));
   check("a row names its list", groups[1].rows[0].meta.includes("Work"), JSON.stringify(groups[1].rows[0]));
+  check(
+    "a task with a description shows the note indicator and one without does not",
+    await evaluate(`${row("Plan trip")}.querySelector(".note-mark") !== null && ${row("Buy milk")}.querySelector(".note-mark") === null`),
+  );
+  // The floating quick-add dock sits near the bottom and lifts above --keyboard.
+  const dock = await evaluate(`(() => {
+    const rest = ${q("#add")}.getBoundingClientRect();
+    document.documentElement.style.setProperty("--keyboard", "300px");
+    const lifted = ${q("#add")}.getBoundingClientRect();
+    document.documentElement.style.setProperty("--keyboard", "0px");
+    return { restBottom: Math.round(rest.bottom), liftedBottom: Math.round(lifted.bottom), page: innerHeight };
+  })()`);
+  check(
+    "the quick-add dock sits at the bottom and lifts above the keyboard",
+    dock.restBottom >= dock.page - 24 && dock.liftedBottom <= dock.page - 300,
+    JSON.stringify(dock),
+  );
 
   // 3. Add a task with the keyboard, then one with the button and another list.
   await tap(q("#add-title"), "the add field");

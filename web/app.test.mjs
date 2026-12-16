@@ -1807,3 +1807,33 @@ test("a sheet that cannot save still lists its links", async () => {
   assert.equal(page.$("links").hidden, false);
   assert.equal(linksIn(page.$("link-list"))[0].href, "https://example.com/report");
 });
+
+test("rows mark descriptions, checkbox states, headings, and bottom dock clearance", async () => {
+  const view = sampleView();
+  view.groups[0].rows[0].description = "  Quarterly numbers  ";
+  view.groups[1].rows[0].description = "   ";
+  view.groups[1].rows[1].status = "cancelled";
+  const page = await openPage({ answers: { "GET /api/view": { body: view } } });
+
+  const rows = withClass(page, "row");
+  assert.equal(rows[0].names.has("has-note"), true);
+  assert.equal(rows[0].all().filter((el) => el.className === "note-mark").length, 1);
+  assert.equal(rows[0].all().find((el) => el.className === "note-mark").attributes["aria-hidden"], "true");
+  assert.equal(rows[1].names.has("has-note"), false);
+  assert.equal(rows[1].all().filter((el) => el.className === "note-mark").length, 0);
+
+  const checks = withClass(page, "check");
+  assert.equal(checks[0].dataset.status, "open");
+  assert.equal(checks[2].dataset.status, "cancelled");
+
+  const headingGroups = page.$("rows").children.filter((child) => child.tag === "h2").map((child) => child.dataset.group);
+  assert.deepEqual(headingGroups, ["overdue", "today"]);
+
+  assert.equal(page.$("app").names.has("has-add"), true);
+  assert.equal(page.$("toast").names.has("above-dock"), true);
+
+  await page.groups["[data-view]"][1].fire("click");
+  await settle();
+  assert.equal(page.$("app").names.has("has-add"), false);
+  assert.equal(page.$("toast").names.has("above-dock"), false);
+});

@@ -4,9 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f9fb">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1e21">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Husker">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon-192.png">
@@ -17,35 +19,68 @@
 <body>
   <div id="app" hidden>
     <header class="bar">
-      <select id="filter"></select>
-      <button id="refresh" type="button" class="icon"><span>&#8635;</span></button>
-      <button id="menu-open" type="button" class="icon">&#9776;</button>
+      <div class="filter-wrap">
+        <select id="filter"></select>
+        <span class="chevron" aria-hidden="true"></span>
+      </div>
+      <div class="bar-actions">
+        <button id="refresh" type="button" class="icon">
+          <span class="glyph" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <polyline points="21 3 21 9 15 9"/>
+            </svg>
+          </span>
+        </button>
+        <button id="menu-open" type="button" class="icon">
+          <span class="glyph" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="4" y1="7" x2="20" y2="7"/>
+              <line x1="4" y1="12" x2="20" y2="12"/>
+              <line x1="4" y1="17" x2="20" y2="17"/>
+            </svg>
+          </span>
+        </button>
+      </div>
     </header>
-    <form id="add" class="add" autocomplete="off">
-      <input id="add-title" type="text" enterkeyhint="done" maxlength="1000">
-      <select id="add-list"></select>
-      <button id="add-submit" type="submit" class="primary">+</button>
-    </form>
     <p id="notice" class="notice" role="status" hidden></p>
     <main id="rows"></main>
     <button id="more" type="button" class="more" hidden></button>
+    <form id="add" class="add" autocomplete="off">
+      <input id="add-title" type="text" enterkeyhint="done" maxlength="1000">
+      <div class="add-list-wrap">
+        <select id="add-list"></select>
+        <span class="chevron" aria-hidden="true"></span>
+      </div>
+      <button id="add-submit" type="submit" class="primary">
+        <span class="glyph" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </span>
+      </button>
+    </form>
   </div>
 
   <section id="pairing" class="pairing" hidden>
-    <h1 id="pair-title">Husker</h1>
-    <p id="pair-hint"></p>
-    <form id="pair-form" autocomplete="off">
-      <input id="pair-code" type="text" autocapitalize="characters" spellcheck="false" maxlength="200">
-      <button id="pair-submit" type="submit" class="primary"></button>
-    </form>
-    <p id="pair-error" class="notice" role="status" hidden></p>
+    <div class="pairing-card">
+      <h1 id="pair-title">Husker</h1>
+      <p id="pair-hint"></p>
+      <form id="pair-form" autocomplete="off">
+        <input id="pair-code" type="text" autocapitalize="characters" spellcheck="false" maxlength="200">
+        <button id="pair-submit" type="submit" class="primary"></button>
+      </form>
+      <p id="pair-error" class="notice" role="status" hidden></p>
+    </div>
   </section>
 
   <dialog id="sheet">
+    <div class="grabber" aria-hidden="true"></div>
     <form id="sheet-form" method="dialog" autocomplete="off" tabindex="-1" autofocus>
-      <label><span id="label-title"></span>
+      <label class="field-title"><span id="label-title"></span>
         <input id="task-title" type="text" maxlength="1000"></label>
-      <label><span id="label-description"></span>
+      <label class="field-notes"><span id="label-description"></span>
         <textarea id="task-description" rows="4"></textarea></label>
       <div id="links" class="links" hidden>
         <span id="label-links"></span>
@@ -61,29 +96,44 @@
         </div>
         <input id="task-due" type="date" aria-labelledby="label-due">
       </fieldset>
-      <label id="move"><span id="label-list"></span>
-        <select id="task-list"></select></label>
+      <label id="move" class="select-field"><span id="label-list"></span>
+        <span class="select-wrap">
+          <select id="task-list"></select>
+          <span class="chevron" aria-hidden="true"></span>
+        </span>
+      </label>
       <p id="sheet-error" class="notice" role="status" hidden></p>
-      <div class="actions">
-        <button id="task-save" type="submit" class="primary"></button>
+      <div class="action-row secondary">
         <button id="task-toggle" type="button"></button>
         <button id="task-cancel" type="button"></button>
         <button id="task-trash" type="button" class="danger"></button>
-        <button id="sheet-close" type="button"></button>
+      </div>
+      <div class="actions">
+        <div class="action-row primary-row">
+          <button id="sheet-close" type="button"></button>
+          <button id="task-save" type="submit" class="primary"></button>
+        </div>
       </div>
     </form>
   </dialog>
 
   <dialog id="menu">
-    <p id="session" class="notice" hidden></p>
-    <div class="actions column">
-      <button type="button" data-view="all"></button>
-      <button type="button" data-view="history"></button>
-      <button type="button" data-view="trash"></button>
-      <button type="button" data-lang="en"></button>
-      <button type="button" data-lang="da"></button>
-      <button id="sign-out" type="button"></button>
-      <button id="menu-close" type="button"></button>
+    <div class="grabber" aria-hidden="true"></div>
+    <div class="menu-stack">
+      <div class="menu-group">
+        <button type="button" data-view="all"></button>
+        <button type="button" data-view="history"></button>
+        <button type="button" data-view="trash"></button>
+      </div>
+      <div class="menu-segment">
+        <button type="button" data-lang="en"></button>
+        <button type="button" data-lang="da"></button>
+      </div>
+      <p id="session" class="session-info" hidden></p>
+      <div class="menu-footer">
+        <button id="sign-out" type="button" class="danger"></button>
+        <button id="menu-close" type="button"></button>
+      </div>
     </div>
   </dialog>
 

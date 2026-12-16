@@ -631,7 +631,7 @@ A pairing code that the phone page did not use still works until its 5
 minutes are over.
 
 The menu of the phone page shows which access token a browser holds. Tap
-`☰`. The first line reads
+`☰`. The pairing line reads
 `Paired as phone until 2027-11-15 (token 0123456789ab)`. `phone` is the
 name from `--name`. `2027-11-15` is the day the access token expires.
 `0123456789ab` is the token ID, the value that `-Revoked` takes when you
@@ -713,17 +713,18 @@ date, such as `Work · 2026-11-10 Tue W46`. A web address in the title
 shows as an underlined link. See
 [Open a web address on the phone page](#open-a-web-address-on-the-phone-page).
 
-The top of the phone page holds these controls:
+The phone page holds these controls:
 
 | Control | What it does | In Danish |
 | --- | --- | --- |
-| The list filter, which starts as `All tasks` | Shows the tasks of one list. Each list shows its number of open tasks, such as `Work (3)`. Choose `All tasks` to show every list again. | `Alle opgaver` |
-| `↻` | Loads the current tasks from the server. The sign turns gray and rotates while the phone page loads them. On a phone that is set to reduce motion, the sign only turns gray. | |
-| `☰` | Opens the menu. Its first line names the pairing, such as `Paired as phone until 2027-11-15 (token 0123456789ab)`. Below it are `All tasks`, `History`, `Trash`, `English`, `Dansk`, `Sign out`, and `Close`. | `Tilknyttet som phone indtil 2027-11-15 (token 0123456789ab)`, `Alle opgaver`, `Historik`, `Papirkurv`, `English`, `Dansk`, `Log ud`, `Luk` |
-| The `New task` field, the list next to it, and `+` | Adds a task. See [Add a task and mark tasks done on the phone page](#add-a-task-and-mark-tasks-done-on-the-phone-page). | `Ny opgave` |
+| The list filter at the top, which starts as `All tasks` | Shows the tasks of one list. Each list shows its number of open tasks, such as `Work (3)`. Choose `All tasks` to show every list again. | `Alle opgaver` |
+| `↻` at the top | Loads the current tasks from the server. The sign turns blue and rotates while the phone page loads them. On a phone that is set to reduce motion, the sign only changes color. | |
+| `☰` at the top | Opens the menu. It shows `All tasks`, `History`, `Trash`, `English`, `Dansk`, the pairing line (such as `Paired as phone until 2027-11-15 (token 0123456789ab)`), `Sign out`, and `Close`. | `Alle opgaver`, `Historik`, `Papirkurv`, `English`, `Dansk`, `Tilknyttet som phone indtil 2027-11-15 (token 0123456789ab)`, `Log ud`, `Luk` |
+| The `New task` field, the list next to it, and `+` at the bottom | Adds a task. See [Add a task and mark tasks done on the phone page](#add-a-task-and-mark-tasks-done-on-the-phone-page). | `Ny opgave` |
 
-Below the controls, each row has a checkbox on the left. Tap the checkbox
-to mark the task done. Tap the row to read or change the task. See
+Each row has a checkbox on the left, and a small note mark on the right
+when the task has a description. Tap the checkbox to mark the task done.
+Tap the row to read or change the task. See
 [Change a task on the phone page](#change-a-task-on-the-phone-page).
 
 The controls without a label of their own have a name for a screen
@@ -775,7 +776,7 @@ appearance of the phone.
 ## Add a task and mark tasks done on the phone page
 
 To add a task on the phone page, type its title into the `New task` field
-at the top of All tasks and tap `+`. The Enter key of the phone's
+at the bottom of All tasks and tap `+`. The Enter key of the phone's
 keyboard adds the task too. In Danish, the field reads `Ny opgave`.
 
 The list next to the field decides where the task goes. It starts on the
@@ -856,15 +857,16 @@ what the server has.
 Tap the row of a task on the phone page to open a panel with the task.
 The panel shows the `Title` and `Description` fields, the `Links` list
 when the task holds a web address, the `Planned date` buttons with a
-date field below them, the task's list, and a row of buttons. The
-phone's keyboard stays closed until you tap a field.
+date field below them, the task's list, action buttons for status and
+Trash, and `Close` and `Save` at the bottom. The phone's keyboard stays
+closed until you tap a field.
 
-The buttons at the lower edge of the panel, from `Save` to `Close`, stay
-in place while you scroll the fields above them. `Save` therefore stays
-in reach on a small screen. The phone page is also built to lift the
-panel above the phone's keyboard. That part has not been tried on a real
-phone yet. If the keyboard covers the buttons on your phone, close the
-keyboard to reach `Save`.
+`Close` and `Save` stay in place at the lower edge of the panel while
+you scroll the fields above them. `Save` therefore stays in reach on a
+small screen. The phone page is also built to lift the panel above the
+phone's keyboard. That part has not been tried on a real phone yet. If
+the keyboard covers the buttons on your phone, close the keyboard to
+reach `Save`.
 
 The panel has two kinds of controls:
 
@@ -1151,8 +1153,8 @@ and type the new pairing code into the phone page.
 
 Write down the token ID of that run as well. The phone then holds two
 access tokens, one for the browser and one for the home screen. Each of
-the two shows its own token ID in the first line of its menu. If you lose
-the phone, revoke both token IDs.
+the two shows its own token ID in the pairing line of its menu. If you
+lose the phone, revoke both token IDs.
 
 ## Limit a phone to one list or to reading
 
@@ -1281,7 +1283,7 @@ airplane mode. That person gets no newer tasks and cannot change any
 task.
 
 To revoke the access token of a phone that you still hold, read the token
-ID from the phone page. Tap `☰`. The first line ends with the token ID,
+ID from the phone page. Tap `☰`. The pairing line ends with the token ID,
 such as `(token 0123456789ab)`. Then follow steps 2 and 3 above.
 
 ## When your computers see a change
@@ -1331,7 +1333,7 @@ Revoke an access token when the agent or the phone that used it should
 lose access, or when the access token may have leaked. You need its token
 ID, the 12 characters that `husker token` or `husker pair` printed when
 you created it. A paired phone shows its token ID too. Tap `☰` on the
-phone page and read the end of the first line, such as
+phone page and read the end of the pairing line, such as
 `(token 0123456789ab)`.
 
 Run the deployment script again with the token ID in `-Revoked`. Keep the

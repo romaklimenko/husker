@@ -311,8 +311,20 @@ function rowElement(row) {
   body.append(open, title);
   if (details.length) body.append(meta);
 
+  const hasNote = typeof row.description === "string" && row.description.trim().length > 0;
+  element.classList.toggle("has-note", hasNote);
+
+  let note = null;
+  if (hasNote) {
+    note = document.createElement("span");
+    note.className = "note-mark";
+    note.setAttribute("aria-hidden", "true");
+  }
+
   if (state.kind === "trash") {
+    element.classList.toggle("trash-row", true);
     element.append(body);
+    if (note) element.append(note);
     if (state.view.write) {
       const restore = document.createElement("button");
       restore.type = "button";
@@ -331,12 +343,13 @@ function rowElement(row) {
   check.type = "button";
   check.className = "check";
   check.dataset.focus = "check";
-  check.textContent = row.status === "done" ? "☑" : row.status === "cancelled" ? "☒" : "☐";
+  check.dataset.status = row.status;
   check.setAttribute("aria-label", t(closed ? "action_reopen" : "web_mark_done"));
   check.setAttribute("aria-pressed", String(closed));
   check.disabled = !state.view.write;
   check.addEventListener("click", () => toggle(row.id));
   element.append(check, body);
+  if (note) element.append(note);
   return element;
 }
 
@@ -377,11 +390,16 @@ function render() {
   if (!view) {
     // Nothing is kept on this phone yet. The first answer can take seconds while the server starts.
     $("add").hidden = true;
+    $("app").classList.toggle("has-add", false);
+    $("toast").classList.toggle("above-dock", false);
     $("more").hidden = true;
     rows.replaceChildren(...(waiting ? [line(t("web_loading"))] : []));
     return;
   }
-  $("add").hidden = !view.write || state.kind !== "all";
+  const showAdd = Boolean(view.write && state.kind === "all");
+  $("add").hidden = !showAdd;
+  $("app").classList.toggle("has-add", showAdd);
+  $("toast").classList.toggle("above-dock", showAdd);
   // The rows are built anew. The control that had the focus gets it back.
   const active = document.activeElement;
   const focused = active?.closest?.(".row")?.dataset?.id;
@@ -395,6 +413,7 @@ function render() {
     if (group.label) {
       const heading = document.createElement("h2");
       heading.className = "group";
+      heading.dataset.group = group.key;
       heading.textContent = `${group.label} (${group.count})`;
       rows.append(heading);
     }
@@ -465,6 +484,8 @@ function showPairing(message) {
   $("sheet").setAttribute("aria-label", "");
   applyTexts();
   $("toast").hidden = true;
+  $("app").classList.toggle("has-add", false);
+  $("toast").classList.toggle("above-dock", false);
   $("app").hidden = true;
   $("pairing").hidden = false;
   $("pair-error").textContent = message ?? "";
