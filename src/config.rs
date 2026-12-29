@@ -25,6 +25,7 @@ pub enum Mode {
     Language,
     Help,
     CopyText,
+    Popup,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -74,10 +75,38 @@ pub enum Action {
     CopySelection,
     ScrollLeft,
     ScrollRight,
+    Plan,
+    EditTitle,
+    NewRelated,
+    Mark,
+    Repeat,
+    Fold,
+    Commands,
+    PickDate,
+    PickList,
 }
 
+const MODES: &[Mode] = &[
+    Mode::Tasks,
+    Mode::Trash,
+    Mode::History,
+    Mode::Lists,
+    Mode::Editor,
+    Mode::DueField,
+    Mode::ListField,
+    Mode::EditorListPicker,
+    Mode::ConfirmDiscard,
+    Mode::DeleteConfirm,
+    Mode::Filter,
+    Mode::ListName,
+    Mode::Language,
+    Mode::Help,
+    Mode::CopyText,
+    Mode::Popup,
+];
+
 impl Action {
-    pub const ALL: [Self; 45] = [
+    pub const ALL: [Self; 54] = [
         Self::Up,
         Self::Down,
         Self::First,
@@ -123,6 +152,15 @@ impl Action {
         Self::CopySelection,
         Self::ScrollLeft,
         Self::ScrollRight,
+        Self::Plan,
+        Self::EditTitle,
+        Self::NewRelated,
+        Self::Mark,
+        Self::Repeat,
+        Self::Fold,
+        Self::Commands,
+        Self::PickDate,
+        Self::PickList,
     ];
 
     pub fn name(self) -> &'static str {
@@ -172,11 +210,34 @@ impl Action {
             Self::CopySelection => "copy_selection",
             Self::ScrollLeft => "scroll_left",
             Self::ScrollRight => "scroll_right",
+            Self::Plan => "plan",
+            Self::EditTitle => "edit_title",
+            Self::NewRelated => "new_related",
+            Self::Mark => "mark",
+            Self::Repeat => "repeat",
+            Self::Fold => "fold",
+            Self::Commands => "commands",
+            Self::PickDate => "pick_date",
+            Self::PickList => "pick_list",
         }
     }
 
     pub fn available_in(self, mode: Mode) -> bool {
+        if mode == Mode::Popup {
+            return matches!(self, Self::Refresh | Self::ToggleMouse);
+        }
         if mode == Mode::Trash {
+            if matches!(
+                self,
+                Self::Plan
+                    | Self::EditTitle
+                    | Self::NewRelated
+                    | Self::Mark
+                    | Self::Repeat
+                    | Self::Fold
+            ) {
+                return false;
+            }
             // Trash keeps every task-navigation action so their conflicts stay checked there.
             return matches!(self, Self::Restore | Self::EmptyTrash)
                 || self.available_in(Mode::Tasks);
@@ -222,7 +283,16 @@ impl Action {
                     Mode::Tasks | Mode::History | Mode::Lists | Mode::Help | Mode::CopyText
                 )
             }
-            Self::MoveTask | Self::Undo => matches!(mode, Mode::Tasks | Mode::History),
+            Self::NewRelated => mode == Mode::Tasks,
+            Self::PickDate | Self::PickList => mode == Mode::Editor,
+            Self::Plan
+            | Self::EditTitle
+            | Self::Mark
+            | Self::Repeat
+            | Self::Fold
+            | Self::Commands
+            | Self::MoveTask
+            | Self::Undo => matches!(mode, Mode::Tasks | Mode::History),
             Self::DueToday | Self::DueTomorrow | Self::DueNextWeek | Self::ClearDue => {
                 matches!(mode, Mode::Tasks | Mode::History)
             }
@@ -328,6 +398,15 @@ impl Action {
             Self::CopySelection => &["ctrl+c"],
             Self::ScrollLeft => &["left"],
             Self::ScrollRight => &["right"],
+            Self::Plan => &["p"],
+            Self::EditTitle => &["e"],
+            Self::NewRelated => &["o"],
+            Self::Mark => &["v"],
+            Self::Repeat => &["."],
+            Self::Fold => &["z"],
+            Self::Commands => &[":"],
+            Self::PickDate => &["ctrl+p"],
+            Self::PickList => &["ctrl+l"],
         }
     }
 }
@@ -335,6 +414,7 @@ impl Action {
 #[derive(Clone, Debug)]
 pub struct Config {
     pub language: Language,
+    pub russian_navigation: bool,
     keys: BTreeMap<Action, Vec<Binding>>,
 }
 
@@ -359,11 +439,28 @@ fn binding_active(action: Action, binding: &Binding, mode: Mode) -> bool {
     if !action.available_in(mode) {
         return false;
     }
+    // Calendar and command search keep their built-in controls even if a
+    // profile uses one of them for a global action elsewhere.
+    if mode == Mode::Popup
+        && binding.modifiers.is_empty()
+        && matches!(
+            binding.code,
+            KeyCode::Esc
+                | KeyCode::Enter
+                | KeyCode::Left
+                | KeyCode::Right
+                | KeyCode::Up
+                | KeyCode::Down
+                | KeyCode::Backspace
+        )
+    {
+        return false;
+    }
     if !is_printable(binding.code, binding.modifiers) {
         return true;
     }
     match mode {
-        Mode::Lists | Mode::EditorListPicker => false,
+        Mode::Lists | Mode::EditorListPicker | Mode::Popup => false,
         _ => action != Action::Refresh || mode == Mode::Tasks,
     }
 }
@@ -418,6 +515,8 @@ struct ConfigFile {
     #[serde(default)]
     language: Language,
     #[serde(default)]
+    russian_navigation: bool,
+    #[serde(default)]
     keys: BTreeMap<String, Vec<String>>,
 }
 
@@ -460,9 +559,26 @@ impl Config {
             }
             file.keys.insert("all_tasks".into(), legacy_keys);
         }
-        let mut keys = BTreeMap::new();
+        let mut keys: BTreeMap<Action, Vec<Binding>> = BTreeMap::new();
+        // Keep older profiles usable when a new default key is already assigned.
+        let mut optional_defaults = Vec::new();
         for action in Action::ALL {
             let names = file.keys.remove(action.name()).unwrap_or_else(|| {
+                if matches!(
+                    action,
+                    Action::Plan
+                        | Action::EditTitle
+                        | Action::NewRelated
+                        | Action::Mark
+                        | Action::Repeat
+                        | Action::Fold
+                        | Action::Commands
+                        | Action::PickDate
+                        | Action::PickList
+                ) {
+                    optional_defaults.push((action, action.defaults()[0]));
+                    return Vec::new();
+                }
                 action
                     .defaults()
                     .iter()
@@ -479,8 +595,36 @@ impl Config {
         if let Some(name) = file.keys.keys().next() {
             bail!("Unknown action '{name}' in [keys].");
         }
+        if file.russian_navigation {
+            for (action, latin, cyrillic) in [
+                (Action::Up, "k", "л"),
+                (Action::Down, "j", "о"),
+                (Action::First, "g", "п"),
+                (Action::Last, "G", "П"),
+            ] {
+                if keys[&action].iter().any(|binding| binding.name == latin) {
+                    optional_defaults.push((action, cyrillic));
+                }
+            }
+        }
+        for (action, name) in optional_defaults {
+            let binding = parse_binding(name)?;
+            if !MODES.iter().any(|&mode| {
+                binding_active(action, &binding, mode)
+                    && keys.iter().any(|(&other, entries)| {
+                        entries.iter().any(|existing| {
+                            existing.code == binding.code
+                                && existing.modifiers == binding.modifiers
+                                && binding_active(other, existing, mode)
+                        })
+                    })
+            }) {
+                keys.get_mut(&action).unwrap().push(binding);
+            }
+        }
         let config = Self {
             language: file.language,
+            russian_navigation: file.russian_navigation,
             keys,
         };
         config.validate()?;
@@ -560,7 +704,7 @@ impl Config {
 
     pub fn example() -> String {
         let mut example = String::from(
-            "# Save as config.toml in your profile, or pass --config FILE.\n# Use en for English or da for Danish.\nlanguage = \"en\"\n\n# Each array replaces the action's default shortcuts. [] disables it.\n# Keys may be reused in different modes. Conflicts in one mode are errors.\n# Letters and other printable keys type into the filter of the list pickers.\n# A printable refresh key works only in All tasks and list views.\n[keys]\n",
+            "# Save as config.toml in your profile, or pass --config FILE.\n# Use en for English or da for Danish.\nlanguage = \"en\"\n# Set to true for Russian navigation with the default keys.\nrussian_navigation = false\n\n# Each array replaces the action's default shortcuts. [] disables it.\n# Keys may be reused in different modes. Conflicts in one mode are errors.\n# Letters and other printable keys type into the filter of the list pickers.\n# A printable refresh key works only in All tasks and list views.\n[keys]\n",
         );
         for action in Action::ALL {
             let names: Vec<String> = action
@@ -574,23 +718,7 @@ impl Config {
     }
 
     fn validate(&self) -> Result<()> {
-        for mode in [
-            Mode::Tasks,
-            Mode::Trash,
-            Mode::History,
-            Mode::Lists,
-            Mode::Editor,
-            Mode::DueField,
-            Mode::ListField,
-            Mode::EditorListPicker,
-            Mode::ConfirmDiscard,
-            Mode::DeleteConfirm,
-            Mode::Filter,
-            Mode::ListName,
-            Mode::Language,
-            Mode::Help,
-            Mode::CopyText,
-        ] {
+        for &mode in MODES {
             let mut seen: Vec<(&Binding, Action)> = Vec::new();
             for (action, bindings) in &self.keys {
                 for binding in bindings {
@@ -1272,10 +1400,55 @@ mod tests {
     }
 
     #[test]
+    fn planner_keys_preserve_overrides_and_text() {
+        let config = Config::from_toml(
+            "russian_navigation = true\n[keys]\nplanned = ['p']\nlists = ['ctrl+l']\n",
+        )
+        .unwrap();
+        let event = |c| key(KeyCode::Char(c));
+        assert_eq!(config.action(event('о'), Mode::Tasks), Some(Action::Down));
+        assert_eq!(config.action(event('л'), Mode::History), Some(Action::Up));
+        assert_eq!(config.action(event('п'), Mode::Trash), Some(Action::First));
+        assert_eq!(
+            config.action(event('p'), Mode::Tasks),
+            Some(Action::AllTasks)
+        );
+        assert_eq!(config.keys_for(Action::Plan), "unbound");
+        assert_eq!(config.keys_for(Action::PickList), "unbound");
+        for mode in [
+            Mode::Filter,
+            Mode::Lists,
+            Mode::Editor,
+            Mode::EditorListPicker,
+        ] {
+            for c in "олпpeov.z:".chars() {
+                assert_eq!(config.action(event(c), mode), None);
+            }
+        }
+        let config = Config::default();
+        assert_eq!(config.action(event('о'), Mode::Tasks), None);
+        for (c, action) in [
+            ('p', Action::Plan),
+            ('e', Action::EditTitle),
+            ('o', Action::NewRelated),
+            ('v', Action::Mark),
+            ('.', Action::Repeat),
+            ('z', Action::Fold),
+            (':', Action::Commands),
+        ] {
+            assert_eq!(config.action(event(c), Mode::Tasks), Some(action));
+        }
+        assert!(Config::from_toml("[keys]\nplan = ['p']\nall_tasks = ['p']").is_err());
+    }
+
+    #[test]
     fn all_tasks_is_optional_and_accepts_only_one_configuration_name() {
         let config = Config::default();
         assert_eq!(config.action(key(KeyCode::Char('a')), Mode::Tasks), None);
-        assert_eq!(config.action(key(KeyCode::Char('p')), Mode::Tasks), None);
+        assert_eq!(
+            config.action(key(KeyCode::Char('p')), Mode::Tasks),
+            Some(Action::Plan)
+        );
         let legacy = Config::from_toml("[keys]\nplanned = ['p']").unwrap();
         assert_eq!(
             legacy.action(key(KeyCode::Char('p')), Mode::History),

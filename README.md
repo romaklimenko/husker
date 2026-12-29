@@ -20,18 +20,28 @@ Press `n`, type a title, and press Enter to save.
 The new task starts in the same list as the newest task outside Trash,
 even if an agent or `husker add` created that task. In a new profile, it
 starts in Inbox. See [Start a new task in the right list](docs/usage.md#start-a-new-task-in-the-right-list).
-Before you save, press Tab once to reach List, or twice to reach Planned
-date. For example, press `n`, type `Pay rent`, press Tab twice, then press
-`t` and Enter to plan it for today.
-The footer shows the most useful keys for the current screen. Press `?` or
-F1 to see every shortcut grouped by screen, or `q` to quit.
+
+While you write, press Ctrl+L to choose a list or Ctrl+P to open the
+calendar. For example, press `n`, type `Pay rent`, press Ctrl+P, type
+`+3`, and press Enter. The editor returns to Title with the date set to
+three days from today. Press Ctrl+S to save.
+
+On an existing task, press `e` to edit Title or Enter to edit Description.
+Press `o` to start another task with the same list and date.
+Press `:` to search commands, `?` or F1 for Help, or `q` to quit.
+
 With a task selected, press Space to mark it done, `t` for today, `T` for
 tomorrow, `w` for next Monday, or `x` to clear its planned date. These
 changes save immediately. Press `u` to undo the last one.
-The same date shortcuts in the editor's Planned date field change the draft until you save.
-In 2026, you can also type `20261109`, `261109`, or `1109` for November 9.
-The four-digit form uses the current local year. Press `m` on a task to
-move it to another list.
+
+For other dates, press `p` to [open the calendar](docs/usage.md#plan-a-task-with-the-calendar).
+For the Monday after next, press `w` for next Monday, then `j` to move
+down one week. Check the date and press Enter. Esc cancels.
+
+Press `m` to move a task to another list. To repeat a date or move,
+select another task and press `.`. To [change several tasks together](docs/usage.md#change-several-tasks-together),
+press `v` on each one, then choose a date, press `m`, or press Space.
+One `u` undoes the whole change.
 
 Run the installed `husker` command while someone edits or builds the repository.
 On Windows, you can select that copy explicitly:
@@ -174,6 +184,8 @@ quit = ["ctrl+q"]
 The language picker keeps existing shortcuts and comments in that file.
 Run `husker config --example` to print all default settings.
 Use `--config FILE` to read an existing configuration file from another path.
+If you switch keyboard layouts, set [`russian_navigation = true`](docs/usage.md#navigate-with-a-russian-keyboard-layout)
+above `[keys]` to use `о` and `л` for `j` and `k`.
 
 Read [Use Husker](docs/usage.md) for the editor, date groups, search syntax,
 History, Trash and permanent deletion, moving tasks, undo, list removal,
@@ -226,7 +238,8 @@ The editor heading shows an existing task's ID.
 
 Use Up/Down or `k`/`j` to move through tasks. Up on the first task and
 Down on the last task keep that task selected. PageUp and PageDown move by
-one screen.
+one screen. Press `z` to collapse the current group to its heading.
+Press `z` again to show its tasks.
 
 In All tasks and list views, Left, Home, or `g` skips the tasks under
 Earlier and selects the first task after them. Right, End, or `G` skips
@@ -329,8 +342,9 @@ the number of tasks in its group. Today and Tomorrow headings also show the
 date, weekday, and ISO week. As you scroll, the first visible group's heading
 stays above its tasks in task views and History. Open tasks without dates
 appear under Sometime, or Engang in Danish. Tasks completed or cancelled
-today appear in Done today or Cancelled today after the open tasks. A task you mark done
-with Space keeps its row, dimmed, until you change the view.
+today appear in Done today or Cancelled today after the open tasks. If
+you press Space on a single task without marks, the completed task keeps
+its row, dimmed, until you change the view.
 Press `h` to see older completed and cancelled tasks in History. Press `r`
 there to reopen a task. Same-day completions use their recorded completion
 times, newest first. History headings show completion or cancellation dates.

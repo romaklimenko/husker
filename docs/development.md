@@ -891,6 +891,29 @@ The script never contacts Azure. The host check in
 the Azure Functions host on your computer. The Azure front end before
 the host and a cold start in Azure stay untested.
 
+## Checks for version 0.27.0
+
+These checks ran on December 29, 2026, on macOS 27.2.1 with Rust 1.100.0 and Node 26.15.1. The terminal checks used temporary profiles with the debug build and the installed release.
+
+| Check | Result |
+| --- | --- |
+| Formatting | `cargo fmt --check` passed. |
+| Clippy | `cargo clippy --all-targets -- -D warnings` passed. |
+| Rust tests | `cargo test --quiet` passed all 472 tests. |
+| Page logic | `node --test web/logic.test.mjs` passed 14 tests. |
+| Page script | `node --test web/app.test.mjs` passed 61 tests. |
+| Browser | `node web/browser-check.mjs` passed 80 checks in headless Chrome. A visual review covered all 17 screenshots, including the Danish interface, dark mode and offline messages. |
+| OpenSpec | `openspec validate --all --strict` passed all 13 items. |
+| Task editor | Ctrl+L and `wo` found Work. Ctrl+P and `+3` set the date to `2027-01-01`. The CLI confirmed the saved list and date. |
+| Calendar | `:plan`, Enter, `w`, `j`, Enter moved the task to Monday, `2027-01-11`. A new task created with `o` kept the same list and date. |
+| Marked tasks | `v`, `j`, `v`, `T` moved both tasks to tomorrow. A single `u` restored both dates. Pressing `z` twice collapsed and reopened the date group. |
+| Release build | `cargo build --release --locked` and `cargo install --path . --locked` passed. The installed executable matched the release build byte for byte and reported `husker 0.27.0`. |
+| Installed command | In English, `p +3 Enter` saved `2027-01-01` and `p w j Enter` saved `2027-01-11`. In Danish, Ctrl+L selected Work and Ctrl+P opened the calendar. With `russian_navigation = true`, `w` followed by Cyrillic `о` selected January 11. |
+
+Cargo reported that crates.io had yanked four locked packages. They were `pin-project-lite` 0.2.17 and `serde`, `serde_core` and `serde_derive` 1.0.229. The installation kept the locked versions.
+
+The terminal checks sent keys through a macOS pseudo-terminal. They did not cover physical keyboard layout changes, Linux or Windows. The browser check used local test servers and a simulated phone screen. It did not cover a physical iPhone.
+
 ## Checks for version 0.25.0
 
 The change that shows web addresses as links on the phone page completed these checks on December 7, 2026, on macOS 26.7.3 with Rust 1.100.0, Node 26.14.0, and Chrome 158:

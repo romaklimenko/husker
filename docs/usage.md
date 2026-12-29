@@ -12,10 +12,15 @@ profile, that's Inbox. See [Start a new task in the right list](#start-a-new-tas
 Ctrl+S saves from any field. Ctrl+Enter also saves when your terminal sends
 it as a distinct key.
 
-To plan a task while you capture it, press Tab twice after the title. For
-example, press `n`, type `Pay rent`, press Tab, press Tab again, press `t`,
-and press Enter. The first Tab focuses List and the second focuses Planned
-date. `t` fills in today's date, and Enter creates `Pay rent` planned for today.
+Press Ctrl+L to choose a list or Ctrl+P to open the calendar from any
+editor field. Both return you to the field where you were typing.
+
+If you have a Work list, try planning a task three days from today.
+
+1. Press `n` and type `Review draft`.
+2. Press Ctrl+L, type `wo`, select Work, and press Enter.
+3. Press Ctrl+P, type `+3`, check the date, and press Enter.
+4. Press Ctrl+S to save the task.
 
 The editor shows its fields from top to bottom in this order:
 
@@ -28,8 +33,8 @@ The editor shows its fields from top to bottom in this order:
 
 Press Tab to move to the next field down and Shift+Tab to move up. Tab on
 Description goes back to Title, and Shift+Tab on Title goes to Description.
-A new task opens at Title. Press Enter on an existing task to open its
-editor at Description.
+A new task opens at Title. On an existing task, press `e` to edit Title
+or Enter to edit Description.
 
 Description text wraps at the editor's width. Words move to the next visual
 row when needed, and long words split across rows. Wrapping does not add
@@ -69,6 +74,11 @@ the changed draft, then reopen the task to load its current values.
 
 ## Start a new task in the right list
 
+To reuse a task's list and date, select the task in All tasks or a list
+and press `o`. The new task starts with a blank Title and Description.
+For example, select `Review draft` in Work for Friday. Press `o`, type
+`Send feedback`, and press Enter. Both tasks are now in Work for Friday.
+
 If you know where a task belongs, open that list first. Press `l`, choose
 the list, and press `n`. For example, in `All tasks > Private`, a new task
 always starts in Private.
@@ -100,8 +110,8 @@ one, the suggestion follows the agent. For example, you create
 `Call the dentist` in Private, and then an agent adds a task to Labs. When
 you press `n` in All tasks, the List field shows Labs.
 
-To use another list, press Tab from Title to focus List, press Enter or
-`l`, and choose the list. Ctrl+Z with List focused undoes your choice and
+To use another list, press Ctrl+L and choose the list.
+Ctrl+Z with List focused undoes your choice and
 brings back the suggested list. See [Choose a task's list in the editor](#choose-a-tasks-list-in-the-editor).
 To avoid the suggestion, open the list with `l` before you press `n`.
 
@@ -121,6 +131,42 @@ The suggestion is only for the terminal interface. `husker add` without
 adds tasks to the list its server is restricted to with `--list`. Without
 that restriction, the task goes to the list the agent names, or to the
 default list.
+
+## Plan a task with the calendar
+
+Select a task in All tasks, a list, or History and press `p`. The calendar
+starts on the task's planned date, or today if the task has no date.
+For example, type `+3` for three days from today. Check the highlighted
+day and the date below the calendar. Press Enter to save or Esc to cancel.
+Press `u` after saving to undo the change.
+
+In the task editor, open the same calendar with Ctrl+P. Enter changes
+only the draft and returns you to the field where you opened the
+calendar. Press Ctrl+S to save the task. To undo the date change before
+saving, focus Planned date and press Ctrl+Z.
+
+Type a number after `+` to count days from today. Add `w` to count weeks.
+
+| Keys | Date to preview |
+| --- | --- |
+| `+3` | Three days from today, even if the task already has a date. |
+| `+2w` | Two weeks from today. |
+| `fri` | The next Friday. On a Friday, this means seven days from today. |
+| `w` then `j` | The Monday after next. |
+| `w` then `l` twice | Wednesday next week. |
+| `j` | One week after the highlighted date. |
+| `270115` | January 15, 2027. |
+| `x` | No date. |
+
+Use Left and Right or `h` and `l` to move one day at a time. Use Up and
+Down or `k` and `j` to move one week. For example, on December 29, 2026,
+`w` selects Monday, January 4, 2027. Pressing `j` moves to January 11.
+
+Use `t` for today or `T` for tomorrow. For a weekday, type `mon`, `tue`,
+`wed`, `thu`, `fri`, `sat`, or `sun` in either interface language.
+If midnight changes the preview when you press Enter, check the new
+date and press Enter again. The calendar also accepts the date formats below. If a date is invalid,
+such as `0230`, Enter keeps the calendar open. Use Backspace to correct it.
 
 ## Enter a date without separators
 
@@ -144,9 +190,10 @@ Press Tab or Shift+Tab, or click another field, to turn a valid entry into
 original entry in one step. You can also press Enter or Ctrl+S directly to
 save a compact date without leaving the field first.
 
-Husker leaves the text alone while you type. An invalid entry such as `0230`
-stays available for correction when you leave the field. Save reports the
-invalid date and keeps the editor open.
+Check the Planned date heading as you type. It previews a valid date
+and turns red for an incomplete or invalid date, such as `0230`.
+Husker keeps the text available for correction even if you leave the
+field. Save reports the invalid date and keeps the editor open.
 
 An empty Planned date field shows a grey `Sometime` placeholder, or `Engang`
 in Danish. Leave the field empty to save no planned date. An open task then
@@ -154,14 +201,16 @@ appears under Sometime. The placeholder disappears when you type, and it is
 not part of your task text. The field title lists the forms Husker accepts:
 `YYYY-MM-DD / YYYYMMDD / YYMMDD / MMDD`.
 
-These compact forms work in the task editor. Use `YYYY-MM-DD` in commands,
-MCP requests, and search filters, such as `due:2026-11-09`.
+For offsets such as `+3` or weekdays such as `fri`, press Ctrl+P to open
+the calendar. Use `YYYY-MM-DD` in commands, MCP requests, and search
+filters, such as `due:2026-11-09`.
 
 ## Choose a task's list in the editor
 
-Focus List and press Enter or `l` to open its picker. From Title, press Tab
-once to focus List. An existing task's editor opens at Description, so press
-Shift+Tab twice there. You can also click the List field.
+Press Ctrl+L from any field. For example, if you open the list picker
+while editing Description, you return to the same cursor position after
+choosing a list. You can also click the List field or focus it with Tab
+and press Enter or `l`.
 Select a destination with Up or Down, or type part of its name, then press
 Enter. For example, type `wo` and press Enter to choose Work. The task
 moves there when you next save.
@@ -242,9 +291,9 @@ Next week means the next Monday after today. On Monday, November 9, `w`
 sets November 16. On Sunday, November 8, it sets November 9.
 Husker uses your computer's current local date, including after midnight.
 
-In the editor, focus Planned date and use the same keys. From Title, press
-Tab twice. An existing task's editor opens at Description, so press
-Shift+Tab once there. A preset replaces the whole field, even if you have
+In the editor, focus Planned date and use the same keys. From Title,
+press Tab twice. From Description, press Shift+Tab once.
+A preset replaces the whole field, even if you have
 selected only part of its text.
 It does not save the task or move to another field. Press Ctrl+S to save.
 Ctrl+Z restores the previous field text, cursor, and selection in one step.
@@ -255,6 +304,50 @@ Press `?` to find all four actions under Task views in Help.
 To rebind a preset, set an action such as `due_today = ["ctrl+t"]` under
 `[keys]`. Use `due_tomorrow`, `due_next_week`, or `clear_due` for the others.
 An empty array disables that preset, for example `clear_due = []`.
+
+## Repeat a date or move
+
+Select another task and press `.` to repeat the last change to a planned
+date or list. For example, press `p`, type `+3`, and press Enter. Select
+a second task and press `.`. Both tasks now have the same date, even if
+midnight passed between the two changes. Press `u` to undo the second change.
+
+A date or list you choose while creating a task also counts. Keeping the
+suggested list or the date copied with `o` leaves the previous choice intact.
+Moving a task with `m` makes `.` repeat that move. If you later remove
+the destination list, the move fails even if you create a new list with
+the same name. Clearing a date with `x` makes `.` clear the next task's
+date. If you change both the date and the list in one editor save, `.`
+repeats the date only. Undo leaves the choice available until you
+change another date or list or quit Husker.
+
+## Change several tasks together
+
+In All tasks, a list, or History, press `v` on each task you want to change.
+A `*` marks each one and the top line shows how many you marked.
+Press `v` again to remove a mark or Esc to clear all marks.
+
+| Keys after marking | Result |
+| --- | --- |
+| `t`, `T`, `w`, or `x` | Set today, tomorrow, next Monday, or no date. |
+| `p` | Choose one date for all marked tasks in the calendar. |
+| `m` | Choose a destination list for all marked tasks. |
+| Space | Mark all done. Tasks already done stay done. |
+| `.` | Repeat the last date or move on the marked tasks. |
+
+For example, press `v`, `j`, `v`, then `T` to plan two adjacent tasks for
+tomorrow. Only marked tasks change, even if you move the cursor to
+another task first.
+
+If the cursor is on a marked task, the calendar opens on that task's
+date. Otherwise it uses the first visible marked task. If that task has
+no date, the calendar opens on today.
+
+A successful change clears the marks. Press `u` once to undo the whole
+change. If another process edits one marked task before you apply the
+change, Husker leaves all tasks alone. Press Esc, refresh with F5, then
+mark the tasks again. The same applies if a filter hides any marked task.
+Clear marks before editing one task or switching lists.
 
 ## Edit text with the keyboard
 
@@ -491,10 +584,13 @@ Husker uses your computer's local calendar date to group open tasks:
 If today is November 8, tasks planned for November 10 and November 16 appear
 under separate headings for those dates. Today and Tomorrow also include
 the actual date, such as `Tomorrow - 2026-11-09 Mon W46`.
-Every heading ends with the number of tasks under it, such as
+Every heading shows the number of tasks under it, such as
 `Tomorrow - 2026-11-09 Mon W46 (3)` or `Sometime (5)`. With a filter
 applied, the count covers the matching tasks only. A task you just marked
 done still counts under its old heading while its row is held.
+For later dates, the heading also shows how far away the date is.
+On November 8, 2026, two tasks planned for November 10 appear under
+`2026-11-10 Tue W46 (2) · in 2 days`.
 Future dates appear in ascending order. Sometime is the
 last open-task group. Earlier can contain several dates, so its heading
 does not claim a single day.
@@ -530,8 +626,13 @@ no headings, and its rows use the normal text color.
 Task rows use the full navigation width. The selected task has no side
 description preview. Press Enter to open its Description field, or F4 to
 read and copy its plain text.
-Group headings are labels. They do not receive selection highlighting,
-and keyboard navigation skips them.
+Press `z` on a task to collapse its group. For example, collapsing
+Sometime leaves a single row such as `+ Sometime (5)`. Use Up or Down to
+select that heading and press `z` or Enter to show the tasks again.
+You can also collapse groups in History. Switching views or opening
+the task filter expands the groups. If you plan a task for a day you
+collapsed, Husker expands that day so you can see the task.
+
 Use Down or PageDown to move through a long list. The first visible group's
 heading stays at the top of the task area. For example, Tomorrow keeps its
 date and full group count above the remaining visible tasks, even after
@@ -763,7 +864,9 @@ History excludes open tasks and Trash.
 
 The most recent recorded status dates appear first. Today and Yesterday
 headings include the actual date, such as `Today - 2026-11-08 Sun W45 (2)`.
-Older headings show the date, weekday, and week, such as `2026-11-06 Fri W45 (1)`.
+Older headings show the number of days since you closed the tasks.
+For example, on November 8, 2026, a task you finished two days earlier
+appears under `2026-11-06 Fri W45 (1) · 2 days ago`.
 The number in parentheses is the count of tasks under that heading.
 As you scroll, the first visible group's heading stays above its tasks.
 Within one date, later completion or
@@ -815,9 +918,9 @@ from the list picker instead.
 
 ## Complete, cancel, and restore tasks
 
-Press Space to mark a task done. Press `c` to cancel a task. The message
-shows `Marked done` or `Marked cancelled`, and the task is stored with its
-new status at once. Its row stays where it was, under the same heading,
+Press Space to complete a task or `c` to cancel it. Husker saves the new
+status at once and shows `Marked done` or `Marked cancelled`.
+With no tasks marked using `v`, the task stays under the same heading,
 with a `[x]` or `[-]` marker and dimmed text, so you can see what you
 changed. Selection moves to the next open task, or the previous open task
 if none follows it.
@@ -958,8 +1061,12 @@ task action of this Husker session. The message shows `Undone` and the task
 stays selected. For example, press Space on the wrong task, then `u`: the
 task is open again with the status date and time it had before.
 
+One `u` also reverses a change to [several marked tasks](#change-several-tasks-together).
+For example, if you move five tasks with `m`, `u` returns each task to
+its previous list. If any of the five changed after the move, none of them move back.
+
 Undo covers marking a task done or cancelled, reopening, moving to Trash,
-restoring from Trash, a date shortcut that changed the date, a reorder with
+restoring from Trash, changing a date, repeating a date or move, a reorder with
 Alt+Up, Alt+Down, `K`, or `J`, a move to another list with `m`, and a save
 in the task editor. Undoing a save restores the title, description, planned
 date, and list the task had before. Undoing a task you just created moves
@@ -1193,15 +1300,23 @@ tasks and list views. See [Set the language and shortcuts](#set-the-language-and
 
 Other status messages disappear after five seconds. For example, `Saved`
 clears after you save a task, even if you navigate to another list.
-Errors also clear after five seconds. If you enter the invalid planned date
-`2026-02-30`, the error disappears but the editor keeps your unsaved text.
-Correct the date and press Ctrl+S to try again.
+Error messages in the footer also clear after five seconds. If you try
+to save `2026-02-30`, the editor keeps your text and Planned date stays
+red. Correct the date and press Ctrl+S to try again.
 
 If you are editing a task, refresh preserves your unsaved text.
 Your save still checks the task version. If the agent changed that task,
 copy your draft with F4, cancel the editor, and reopen the task before saving again.
 
 ## Use the keyboard
+
+Press `:` in a task view, History, or Trash to search the available
+commands. For example, select a task outside Trash, type `:plan`, and
+press Enter on `Plan a task` to open the calendar. Each command shows its
+current shortcut. Use Up and Down to select a result, Backspace to
+correct your search, and Esc to cancel. You can search by the command's
+name in your interface language or by its setting in `[keys]`, such as
+`edit_title`.
 
 The footer of every screen shows its most useful keys with short labels,
 such as `Enter Edit`, `Space Done`, `t/T/w/x Date`, `u Undo`, and `m Move`.
@@ -1210,6 +1325,7 @@ terminal width, so widen the terminal to see more of them. Trash shows
 `r Restore`, `d Delete forever`, `D Empty Trash`, and `F4 Copy` instead of
 the task edits. History adds `r Reopen`.
 While a filter is applied, the Esc entry reads `Esc Clear filter`.
+If any tasks are marked, Esc clears the marks first.
 An entry shows the first key of an action that works on that screen, so a
 rebound action shows your key.
 In Danish, Delete forever reads Slet permanent and Empty Trash reads
@@ -1256,8 +1372,15 @@ Trash:
 | Left, Home, or `g` | Select the first item. In All tasks and list views, skip the tasks under Earlier. |
 | Right, End, or `G` | Select the last item. In All tasks and list views, skip the done and cancelled tasks. |
 | PageUp or PageDown | Move the selection by one screen. Stop at the first or last item. |
-| Enter | Edit a task. |
+| Enter | Edit Description outside Trash. |
+| `e` | Edit Title outside Trash. |
 | `n` | Create a task in All tasks or a list view. |
+| `o` | Start a task with the selected task's list and date in All tasks or a list view. |
+| `p` | Open the calendar outside Trash. |
+| `v` | Mark or unmark a task outside Trash. |
+| `.` | Repeat a date or move outside Trash. |
+| `z` | Collapse or expand the current group outside Trash. |
+| `:` | Search commands. |
 | `r` | Refresh database contents in All tasks and list views. Restore a task in Trash, or reopen a task in History. |
 | `l` | Open the list picker. |
 | `h` | Open History, or return to the view where you opened it. |
@@ -1265,8 +1388,8 @@ Trash:
 | `m` | Move the selected task to another list outside Trash. |
 | `u` | Undo the last task action. |
 | `/` | Edit the task filter. |
-| Esc | Clear an applied filter, or return from a list or History to the previous view. |
-| Space | Toggle done status. |
+| Esc | Clear marks, then an applied filter, then return from a list or History to the previous view. |
+| Space | Toggle done status outside Trash. With marks, set all marked tasks to done. |
 | `c` | Toggle cancelled status. |
 | `d` or Delete | Move a task to Trash, or review deleting a task forever while Trash is open. |
 | `D` (Shift+D) | Review emptying Trash while Trash is open. |
@@ -1293,8 +1416,9 @@ end, press Left or Right, as the next paragraphs describe. PageUp and
 PageDown work in the same places except the language picker. In the list
 pickers, use Up, Down, Home, End, Left, and Right, because `k`, `j`, `g`,
 and `G` type text there. With a filter
-applied, the keys move only through matching tasks. Group headings are
-skipped, and the selected item scrolls into view. An empty result stays empty.
+applied, the keys move only through matching tasks. The selection skips
+expanded group headings and stops on collapsed ones. The selected item
+scrolls into view. An empty result stays empty.
 A result with one item keeps that item selected.
 
 In All tasks and list views, Left, Home, and `g` skip the tasks under
@@ -1575,8 +1699,9 @@ The language shortcut is listed in Help (`?`).
 
 You can change language while editing a task. Your draft, cursor, and undo
 history stay intact. Language selection also works from task views, the list
-picker, filter and list-name forms, and Help. Close a confirmation or the
-F4 copy view before opening the language picker.
+picker, filter and list-name forms, and Help. Close the calendar, command
+search, a confirmation, or the F4 copy view before opening the language
+picker.
 
 Husker saves the choice to your profile's `config.toml`, or the file selected
 with `--config`. Existing comments and custom shortcuts stay in the file.
@@ -1610,8 +1735,29 @@ keep their defaults.
 Footers and Help print the keys you configure in display form, so
 `ctrl+s` appears as Ctrl+S and `pageup` as PageUp.
 
-These actions are new since 0.12.0 or have a new default key. The table
-shows the defaults in 0.19.0:
+Use these settings under `[keys]` to change the planning shortcuts.
+For example, `pick_date = ["f6"]` opens the calendar with F6 in the editor.
+
+| Action | Default | Where it works |
+| --- | --- | --- |
+| `plan` | `p` | All tasks, lists and History. |
+| `edit_title` | `e` | All tasks, lists and History. |
+| `new_related` | `o` | All tasks and lists. |
+| `mark` | `v` | All tasks, lists and History. |
+| `repeat` | `.` | All tasks, lists and History. |
+| `fold` | `z` | All tasks, lists and History. |
+| `commands` | `:` | All tasks, lists, History and Trash. |
+| `pick_date` | Ctrl+P | Any task editor field. |
+| `pick_list` | Ctrl+L | Any task editor field. |
+
+If you already use one of these keys on the same screen, Husker keeps
+your shortcut and leaves the new one unbound. For example, with
+`planned = ["p"]`, `p` opens All tasks. Use `:plan` and Enter on a task
+to open the calendar, or set `plan = ["f6"]` under `[keys]`.
+Assigning the same key explicitly to two actions on the same screen
+still causes an error.
+
+The table below lists other shortcuts added or changed since 0.12.0.
 
 | Action | Default keys | Where it works |
 | --- | --- | --- |
@@ -1679,7 +1825,7 @@ Use `all_tasks` to change the root shortcut, for example
 `all_tasks = ["ctrl+a"]`. The older name `planned` still works for an existing
 override, such as `planned = ["p"]`. Use only one of those two names.
 The All tasks action has no default shortcut. Use Esc to leave a scoped list,
-or choose All tasks in the picker. Neither `a` nor `p` navigates by default.
+or choose All tasks in the picker.
 Use `history`, `reopen`, `delete_list`, and `language` for those actions.
 For example, `delete_list = []` disables list removal and Empty Trash in
 the picker. `D` in Trash still empties Trash.
@@ -1749,6 +1895,20 @@ husker --profile ./work-tasks --config ./shared.toml
 This command stores tasks in `./work-tasks/tasks.db` and reads the existing
 `./shared.toml`. A missing explicitly selected file is an error.
 Relative paths start from the directory where you ran Husker.
+
+### Navigate with a Russian keyboard layout
+
+Set `russian_navigation = true` above `[keys]` in your profile's
+`config.toml`, then restart Husker. The default is `false`.
+
+With the default navigation keys, press `о` and `л` to move down and up
+like `j` and `k`. Use `п` and `П` for the same jumps as `g` and `G`.
+If you remove a Latin shortcut or already use the corresponding Cyrillic
+key for another action on the same screen, Husker skips that alias.
+
+In the calendar, `р`, `о`, `л`, and `д` move like `h`, `j`, `k`, and `l`.
+Text inputs and list filters still accept Cyrillic letters. For example,
+pressing `о` in the list picker searches the list names.
 
 ## Run commands from scripts
 

@@ -1,3 +1,8 @@
+mod calendar;
+mod commands;
+mod selection;
+
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, IsTerminal, Stdout};
 use std::panic::PanicHookInfo;
 use std::path::Path;
@@ -35,8 +40,8 @@ use crate::model::{Status, Task, TaskInput, TaskList};
 use crate::planning::{Bucket, DuePreset, GroupLayout, date_label, group_rows, suggested_list_id};
 use crate::query::{Query, visible_history, visible_tasks};
 use crate::store::{
-    EmptyTrashOutcome, ListDeletionOutcome, ListDeletionPreview, Store, SyncCounters,
-    TaskPurgeOutcome, TrashPreview,
+    EmptyTrashOutcome, ListDeletionOutcome, ListDeletionPreview, Store, SyncCounters, TaskChange,
+    TaskEdit, TaskPurgeOutcome, TrashPreview,
 };
 use crate::sync::worker::SyncWorker;
 use crate::text_buffer::TextBuffer;
@@ -385,9 +390,8 @@ enum UndoKind {
         status_changed_on: Option<NaiveDate>,
         status_changed_at: Option<DateTime<Utc>>,
     },
-    Due(Option<NaiveDate>),
+    Selection(Vec<TaskChange>),
     Deleted(bool),
-    List(i64),
     Fields(TaskInput),
     Swap {
         other_id: i64,
@@ -492,8 +496,7 @@ impl TaskEditor {
     }
 
     fn input(&self, lists: &[TaskList], language: Language, today: NaiveDate) -> Result<TaskInput> {
-        let due = parse_editor_date(&self.fields[DUE].text, today)
-            .with_context(|| tr(language, "invalid_date"))?;
+        let due = parse_editor_date(&self.fields[DUE].text, today)?;
         let list_id = lists
             .iter()
             .find(|list| Some(list.id) == self.selected_list_id())
@@ -694,6 +697,8 @@ struct PlannedBookmark {
 #[derive(Debug)]
 enum Screen {
     Navigation,
+    Calendar(calendar::DatePicker),
+    Commands(commands::Commands),
     ListPicker,
     DeleteListConfirm {
         preview: Box<ListDeletionPreview>,
@@ -719,9 +724,7 @@ enum Screen {
         picker: ListPicker,
     },
     MoveTaskPicker {
-        task_id: i64,
-        version: i64,
-        list_id: i64,
+        targets: Vec<(i64, i64)>,
         picker: ListPicker,
     },
     ConfirmDiscard {
@@ -826,6 +829,11 @@ struct App {
     copy_page: usize,
     held: Vec<HeldTask>,
     undo: Option<UndoEntry>,
+    marks: BTreeMap<i64, i64>,
+    repeat: Option<TaskEdit>,
+    folded: BTreeSet<String>,
+    /// A collapsed heading occupies the first task's row, without any task actions.
+    folded_rows: BTreeMap<i64, usize>,
     last_list: Option<i64>,
     today: NaiveDate,
     message: Option<TransientMessage>,
@@ -883,6 +891,10 @@ impl App {
             copy_page: 10,
             held: Vec::new(),
             undo: None,
+            marks: BTreeMap::new(),
+            repeat: None,
+            folded: BTreeSet::new(),
+            folded_rows: BTreeMap::new(),
             last_list: None,
             today,
             message: None,
@@ -911,6 +923,7 @@ impl App {
 
     fn mode(&self) -> Mode {
         match self.screen {
+            Screen::Calendar(_) | Screen::Commands(_) => Mode::Popup,
             Screen::ListPicker => Mode::Lists,
             Screen::DeleteListConfirm { .. }
             | Screen::PurgeTaskConfirm { .. }
@@ -934,6 +947,10 @@ impl App {
     }
 
     fn refresh(&mut self, store: &Store) -> Result<()> {
+        self.refresh_showing(store, &[])
+    }
+
+    fn refresh_showing(&mut self, store: &Store, reveal: &[i64]) -> Result<()> {
         let data_version = store.data_version()?;
         let mut unexplained = false;
         if data_version != self.data_version {
@@ -956,7 +973,7 @@ impl App {
             }
             self.sync_counters = counters;
         }
-        let mut selected_task = self.selected_task().map(|task| task.id);
+        let mut selected_task = self.visible.get(self.selection).map(|task| task.id);
         let mut view_reset = false;
         let lists = store.lists()?;
         let tasks = store.tasks()?;
@@ -976,7 +993,7 @@ impl App {
             selected_task = self.restore_view_state(View::Planned, bookmark);
             view_reset = true;
         }
-        self.rebuild_visible();
+        self.rebuild_visible_showing(reveal);
         if view_reset {
             self.select_task_or_start(selected_task);
         } else {
@@ -990,6 +1007,10 @@ impl App {
     /// Recomputes the task rows of the current view from the loaded tasks and the query.
     /// Filter words also match the date group names of the interface language.
     fn rebuild_visible(&mut self) {
+        self.rebuild_visible_showing(&[]);
+    }
+
+    fn rebuild_visible_showing(&mut self, reveal: &[i64]) {
         let (list_id, trash) = self.view.scope();
         let query = self.query.clone().with_group_names(self.language);
         self.visible = if matches!(self.view, View::History(_)) {
@@ -998,6 +1019,7 @@ impl App {
             visible_tasks(&self.tasks, &self.lists, &query, list_id, trash, self.today)
         };
         self.apply_holds();
+        self.apply_folds(reveal);
         self.clamp_selection();
     }
 
@@ -1535,8 +1557,12 @@ impl App {
         }
         self.visible
             .iter()
-            .rposition(|task| task.status == Status::Open)
+            .rposition(|task| self.is_open_row(task))
             .unwrap_or(last)
+    }
+
+    fn is_open_row(&self, task: &Task) -> bool {
+        task.status == Status::Open && !self.folded_rows.contains_key(&task.id)
     }
 
     fn clamp_selection(&mut self) {
@@ -1544,7 +1570,9 @@ impl App {
     }
 
     fn selected_task(&self) -> Option<&Task> {
-        self.visible.get(self.selection)
+        self.visible
+            .get(self.selection)
+            .filter(|task| !self.folded_rows.contains_key(&task.id))
     }
 
     fn show_message(&mut self, text: impl Into<String>, is_error: bool, now: Instant) {
@@ -1654,9 +1682,23 @@ impl App {
         today: NaiveDate,
     ) -> bool {
         let date_changed = self.today != today;
+        let new_preview = date_changed
+            && key.code == KeyCode::Enter
+            && matches!(&self.screen, Screen::Calendar(picker)
+                if picker.calendar.preview(self.today) != picker.calendar.preview(today));
         self.today = today;
         if date_changed {
             self.held.clear();
+            if !self.marks.is_empty() || new_preview {
+                if let Err(error) = self.refresh(store) {
+                    self.set_error(error, config);
+                    return false;
+                }
+                if new_preview || self.marks.is_empty() {
+                    self.show_message(tr(config.language, "review_date"), false, Instant::now());
+                    return false;
+                }
+            }
         }
         let quit = self.handle_key(key, store, config);
         if date_changed
@@ -1672,7 +1714,13 @@ impl App {
     }
 
     fn dispatch_key(&mut self, key: KeyEvent, store: &mut Store, config: &Config) -> Result<bool> {
-        let action = config.action(key, self.mode());
+        let mut action = config.action(key, self.mode());
+        if action.is_none() && matches!(self.screen, Screen::Commands(_)) {
+            action = self.command_key(key);
+            if action.is_none() {
+                return Ok(false);
+            }
+        }
         if action.is_none() && self.picker_filter_key(key) {
             return Ok(false);
         }
@@ -1688,6 +1736,10 @@ impl App {
             return Ok(false);
         }
         match action {
+            Some(Action::PickDate) => {
+                self.open_calendar();
+                return Ok(false);
+            }
             Some(Action::Language) => {
                 let previous = Box::new(std::mem::replace(&mut self.screen, Screen::Navigation));
                 self.screen = Screen::Language {
@@ -1948,6 +2000,7 @@ impl App {
             }
             Screen::Editor(editor) => {
                 match action {
+                    Some(Action::PickList) => self.open_editor_list_picker(store)?,
                     Some(Action::Open | Action::Lists) if editor.active == LIST => {
                         self.open_editor_list_picker(store)?
                     }
@@ -2083,13 +2136,71 @@ impl App {
                 self.clamp_help_scroll();
                 return Ok(false);
             }
+            Screen::Calendar(_) => {
+                self.calendar_key(key, store, config)?;
+                return Ok(false);
+            }
+            Screen::Commands(_) => return Ok(false),
             Screen::Navigation => {}
         }
         let Some(action) = action else {
             return Ok(false);
         };
+        if !self.marks.is_empty() && !selection::allowed_with_marks(action) {
+            self.show_message(tr(config.language, "finish_marks"), true, Instant::now());
+            return Ok(false);
+        }
+        if matches!(action, Action::Plan | Action::MoveTask) && self.has_hidden_marks() {
+            self.show_message(tr(config.language, "hidden_marks"), true, Instant::now());
+            return Ok(false);
+        }
+        if let Some(preset) = due_preset(action) {
+            if self.view != View::Trash {
+                self.change_selection(
+                    self.targets(),
+                    TaskEdit::Due(preset.resolve(self.today)?),
+                    store,
+                )?;
+            }
+            return Ok(false);
+        };
         match action {
             Action::Quit => return Ok(true),
+            Action::Commands => self.open_commands(config),
+            Action::Plan => self.open_calendar(),
+            Action::Mark => self.toggle_mark(),
+            Action::Back if !self.marks.is_empty() => self.marks.clear(),
+            Action::ToggleDone if !self.marks.is_empty() => self.change_selection(
+                self.targets(),
+                TaskEdit::Status(Status::Done, Some(self.today), Some(Utc::now())),
+                store,
+            )?,
+            Action::Repeat => {
+                if let Some(edit) = self.repeat {
+                    self.change_selection(self.targets(), edit, store)?;
+                } else {
+                    self.show_message(tr(config.language, "no_repeat"), false, Instant::now());
+                }
+            }
+            Action::Fold => self.toggle_fold(),
+            Action::Open if self.is_folded() => self.toggle_fold(),
+            Action::EditTitle => {
+                self.open_selection(store)?;
+                if let Screen::Editor(editor) = &mut self.screen {
+                    editor.active = TITLE;
+                }
+            }
+            Action::NewRelated => {
+                if let Some(task) = self.selected_task() {
+                    let mut editor = TaskEditor::new(None, task.list_id);
+                    let due = task.due.map(|date| date.to_string()).unwrap_or_default();
+                    editor.initial_text[DUE] = due.clone();
+                    editor.fields[DUE] = TextBuffer::new(due);
+                    self.screen = Screen::Editor(Box::new(editor));
+                    self.message = None;
+                    self.held.clear();
+                }
+            }
             action @ (Action::Up | Action::Down | Action::First | Action::Last) => {
                 let start = self.first_row_from_today();
                 let end = self.last_open_row();
@@ -2126,6 +2237,12 @@ impl App {
                 self.new_task()
             }
             Action::Filter => {
+                if !self.folded.is_empty() {
+                    let anchor = self.visible.get(self.selection).map(|task| task.id);
+                    self.folded.clear();
+                    self.rebuild_visible();
+                    self.select_task_id(anchor);
+                }
                 self.filter_origin = Some(FilterOrigin {
                     selected_task: self.selected_task().map(|task| task.id),
                     selection: self.selection,
@@ -2159,6 +2276,7 @@ impl App {
     /// Removes the applied filter and keeps the current view and selected task. Without a
     /// visible selected task, it selects the row that First selects.
     fn clear_filter(&mut self, store: &Store) -> Result<()> {
+        self.folded.clear();
         let selected = self.selected_task().map(|task| task.id);
         self.filter.clear();
         self.query = Query::default();
@@ -2173,73 +2291,34 @@ impl App {
     }
 
     fn open_move_picker(&mut self, store: &Store) -> Result<()> {
-        self.refresh(store)?;
-        let Some(task) = self.selected_task().filter(|task| !task.deleted) else {
+        let targets = self.targets();
+        let Some(task) = self.target_task() else {
             return Ok(());
         };
-        let (task_id, version, list_id) = (task.id, task.version, task.list_id);
+        let list_id = task.list_id;
+        self.refresh(store)?;
         let picker = ListPicker::new(
             &self.lists,
             false,
             RowIdentity::List(list_id),
             self.language,
         );
-        self.screen = Screen::MoveTaskPicker {
-            task_id,
-            version,
-            list_id,
-            picker,
-        };
+        self.screen = Screen::MoveTaskPicker { targets, picker };
         self.last_click = None;
         Ok(())
     }
 
-    fn choose_move_destination(&mut self, store: &mut Store, config: &Config) -> Result<()> {
-        let Screen::MoveTaskPicker {
-            task_id,
-            version,
-            list_id,
-            picker,
-        } = &self.screen
-        else {
+    fn choose_move_destination(&mut self, store: &mut Store, _config: &Config) -> Result<()> {
+        let Screen::MoveTaskPicker { targets, picker } = &self.screen else {
             return Ok(());
         };
-        let (task_id, version, previous_list) = (*task_id, *version, *list_id);
-        let Some(RowIdentity::List(destination_id)) = picker.selected() else {
+        let Some(RowIdentity::List(id)) = picker.selected() else {
             return Ok(());
         };
-        let Some(destination) = self
-            .lists
-            .iter()
-            .find(|list| list.id == destination_id)
-            .cloned()
-        else {
-            return Ok(());
-        };
+        let targets = targets.clone();
         self.screen = Screen::Navigation;
         self.last_click = None;
-        let updated = store.set_list(task_id, version, destination.id)?;
-        if updated.version == version {
-            return self.refresh(store);
-        }
-        self.undo = Some(UndoEntry {
-            task_id,
-            version: updated.version,
-            kind: UndoKind::List(previous_list),
-        });
-        self.held.retain(|hold| hold.id != task_id);
-        self.refresh(store)?;
-        self.select_task_id(Some(task_id));
-        self.show_message(
-            format!(
-                "{} {}",
-                tr(config.language, "moved_to"),
-                destination.name.replace(['\r', '\n'], " ")
-            ),
-            false,
-            Instant::now(),
-        );
-        Ok(())
+        self.change_selection(targets, TaskEdit::List(id), store)
     }
 
     fn undo_last(&mut self, store: &mut Store, config: &Config) -> Result<()> {
@@ -2258,6 +2337,7 @@ impl App {
         if current.version != entry.version {
             return Err(changed(entry.task_id));
         }
+        let mut reveal = vec![entry.task_id];
         match entry.kind {
             UndoKind::Status {
                 status,
@@ -2272,14 +2352,12 @@ impl App {
                     status_changed_at,
                 )?;
             }
-            UndoKind::Due(previous) => {
-                store.set_due(current.id, current.version, previous)?;
+            UndoKind::Selection(changes) => {
+                store.change_tasks(&changes)?;
+                reveal = changes.iter().map(|change| change.id).collect();
             }
             UndoKind::Deleted(previous) => {
                 store.set_deleted(current.id, current.version, previous)?;
-            }
-            UndoKind::List(previous) => {
-                store.set_list(current.id, current.version, previous)?;
             }
             UndoKind::Fields(previous) => {
                 store.update_task(current.id, current.version, &previous)?;
@@ -2296,7 +2374,7 @@ impl App {
             }
         }
         self.held.retain(|hold| hold.id != entry.task_id);
-        self.refresh(store)?;
+        self.refresh_showing(store, &reveal)?;
         self.select_task_id(Some(entry.task_id));
         self.show_message(tr(config.language, "undone"), false, Instant::now());
         Ok(())
@@ -2304,6 +2382,16 @@ impl App {
 
     fn paste(&mut self, text: &str) {
         match &mut self.screen {
+            Screen::Calendar(picker) => picker
+                .calendar
+                .input
+                .extend(text.chars().filter(|c| !c.is_control())),
+            Screen::Commands(commands) => {
+                commands
+                    .query
+                    .extend(text.chars().filter(|c| !c.is_control()));
+                commands.selection = 0;
+            }
             Screen::Editor(editor) if editor.active != LIST => {
                 let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
                 let normalized = if editor.active == DESCRIPTION {
@@ -2438,6 +2526,9 @@ impl App {
 
     fn restore_view_state(&mut self, view: View, bookmark: Option<PlannedBookmark>) -> Option<i64> {
         self.view = view;
+        self.marks.clear();
+        self.folded.clear();
+        self.folded_rows.clear();
         self.selection = 0;
         self.list_state = ListState::default();
         self.visible.clear();
@@ -2671,7 +2762,9 @@ impl App {
     }
 
     fn open_selection(&mut self, _store: &Store) -> Result<()> {
-        if let Some(task) = self.selected_task().filter(|task| !task.deleted).cloned() {
+        if self.marks.is_empty()
+            && let Some(task) = self.selected_task().filter(|task| !task.deleted).cloned()
+        {
             let list_id = task.list_id;
             self.screen = Screen::Editor(Box::new(TaskEditor::new(Some(task), list_id)));
             self.message = None;
@@ -2722,21 +2815,21 @@ impl App {
                 "created",
             )
         };
+        // A date explicitly chosen during capture is repeatable too. A
+        // prefilled date or list on its own does not replace the last action.
+        if editor.initial_text[DUE] != task.due.map(|date| date.to_string()).unwrap_or_default() {
+            self.repeat = Some(TaskEdit::Due(task.due));
+        } else if editor.initial_text[LIST] != task.list_id.to_string() {
+            self.repeat = Some(TaskEdit::List(task.list_id));
+        }
         self.undo = Some(UndoEntry {
             task_id: task.id,
             version: task.version,
             kind,
         });
         self.screen = Screen::Navigation;
-        self.refresh(store)?;
-        if let Some(index) = self
-            .visible
-            .iter()
-            .position(|visible| visible.id == task.id)
-        {
-            self.selection = index;
-            self.clamp_selection();
-        }
+        self.refresh_showing(store, &[task.id])?;
+        self.select_task_id(Some(task.id));
         self.show_message(tr(config.language, message), false, Instant::now());
         Ok(())
     }
@@ -2749,37 +2842,6 @@ impl App {
             return Ok(());
         }
         let language = config.language;
-        if let Some(preset) = due_preset(action) {
-            let updated = store.set_due(task.id, task.version, preset.resolve(self.today)?)?;
-            if updated.version != task.version {
-                self.undo = Some(UndoEntry {
-                    task_id: task.id,
-                    version: updated.version,
-                    kind: UndoKind::Due(task.due),
-                });
-                let message = match (updated.due, task.due) {
-                    (Some(date), _) => {
-                        format!(
-                            "{} {}",
-                            tr(language, "planned_for"),
-                            date_label(date, language)
-                        )
-                    }
-                    (None, Some(previous)) => format!(
-                        "{} ({} {})",
-                        tr(language, "due_cleared"),
-                        tr(language, "previous_value"),
-                        date_label(previous, language)
-                    ),
-                    (None, None) => tr(language, "updated").to_owned(),
-                };
-                self.refresh(store)?;
-                self.show_message(message, false, Instant::now());
-            } else {
-                self.refresh(store)?;
-            }
-            return Ok(());
-        }
         let closing = task.status == Status::Open
             && matches!(action, Action::ToggleDone | Action::ToggleCancelled);
         let next_open = closing
@@ -2787,12 +2849,12 @@ impl App {
                 self.visible
                     .iter()
                     .skip(self.selection + 1)
-                    .find(|task| task.status == Status::Open)
+                    .find(|task| self.is_open_row(task))
                     .or_else(|| {
                         self.visible[..self.selection]
                             .iter()
                             .rev()
-                            .find(|task| task.status == Status::Open)
+                            .find(|task| self.is_open_row(task))
                     })
                     .map(|task| task.id)
             })
@@ -2874,7 +2936,8 @@ impl App {
                     }
                     break candidate;
                 };
-                if task.due != other.due
+                if self.folded_rows.contains_key(&other.id)
+                    || task.due != other.due
                     || (task.status == Status::Open) != (other.status == Status::Open)
                 {
                     return Ok(());
@@ -2908,7 +2971,7 @@ impl App {
                 after: previous_row,
             });
         }
-        self.refresh(store)?;
+        self.refresh_showing(store, &[task.id])?;
         self.select_task_id(next_open);
         self.show_message(tr(language, message), false, Instant::now());
         Ok(())
@@ -2993,6 +3056,39 @@ impl App {
                 date_label(self.today, language)
             )
         };
+        let header = if self.marks.is_empty() {
+            header
+        } else {
+            format!(
+                "{} {}  |  {header}",
+                tr(language, "marked"),
+                self.marks.len()
+            )
+        };
+        let mut header = header;
+        if matches!(self.screen, Screen::Navigation) && self.marks.is_empty() {
+            let mut hints = vec![(
+                config.primary_key(Action::Commands),
+                tr(language, "commands_short").into(),
+            )];
+            if self.view != View::Trash {
+                hints.push((
+                    config.primary_key(Action::Plan),
+                    tr(language, "plan_short").into(),
+                ));
+                hints.push((
+                    config.primary_key(Action::Mark),
+                    tr(language, "mark_short").into(),
+                ));
+            }
+            let space = usize::from(area.width).saturating_sub(header.width());
+            if let Some(hint) = pack_hints(&hints, space.saturating_sub(3), 1).first()
+                && hint.width() + 3 <= space
+            {
+                header.push_str(&" ".repeat(space - hint.width()));
+                header.push_str(hint);
+            }
+        }
         let mut header_lines = vec![Line::from(header)];
         if matches!(&self.screen, Screen::Editor(editor) if editor.active == DUE) {
             header_lines.push(Line::from(format!(
@@ -3029,8 +3125,10 @@ impl App {
             sections[0],
         );
         match &self.screen {
+            Screen::Calendar(picker) => picker.draw(frame, sections[1], self.today, language),
+            Screen::Commands(commands) => commands.draw(frame, sections[1], language),
             Screen::EditorListPicker { .. } => {
-                self.draw_editor_list_picker(frame, sections[1], language)
+                self.draw_editor_list_picker(frame, sections[1], config)
             }
             Screen::Language { selected, .. } => {
                 draw_language_picker(frame, sections[1], *selected, language)
@@ -3072,11 +3170,12 @@ impl App {
                 draw_empty_trash(frame, sections[1], preview, *delete, *changed, language);
             }
             Screen::ConfirmDiscard { editor, discard } => {
-                let _ = draw_editor(frame, sections[1], editor, &self.lists, language);
+                let _ = draw_editor(frame, sections[1], editor, &self.lists, config, self.today);
                 draw_discard_confirmation(frame, sections[1], *discard, language);
             }
             Screen::Editor(editor) => {
-                self.mouse_targets = draw_editor(frame, sections[1], editor, &self.lists, language);
+                self.mouse_targets =
+                    draw_editor(frame, sections[1], editor, &self.lists, config, self.today);
                 if let Some((rect, _)) = self.mouse_targets.iter().find(|(_, target)| {
                     matches!(
                         target,
@@ -3209,6 +3308,19 @@ impl App {
         let text = |name: &str| (String::new(), label(name));
         let arrows = |up: Action, down: Action| format!("{}/{}", key(up), key(down));
         match &self.screen {
+            Screen::Calendar(_) => vec![
+                text("calendar_moves"),
+                ("Enter".into(), label("action_apply")),
+                ("Esc".into(), label("action_back")),
+            ],
+            Screen::Commands(_) => vec![
+                (
+                    format!("{}/{}", label("key_up"), label("key_down")),
+                    label("choose_short"),
+                ),
+                ("Enter".into(), label("action_open")),
+                ("Esc".into(), label("action_back")),
+            ],
             Screen::EditorListPicker { .. } => vec![
                 text("picker_filter_hint"),
                 pair(Action::Open, "choose_short"),
@@ -3296,6 +3408,14 @@ impl App {
                     label("page_short"),
                 ),
                 pair(Action::Close, "action_close"),
+            ],
+            Screen::Navigation if !self.marks.is_empty() => vec![
+                pair(Action::Mark, "mark_short"),
+                pair(Action::Plan, "plan_short"),
+                pair(Action::MoveTask, "move_short"),
+                pair(Action::ToggleDone, "done_short"),
+                pair(Action::Back, "clear_marks"),
+                pair(Action::Commands, "commands_short"),
             ],
             Screen::Navigation => {
                 let mut hints = Vec::new();
@@ -3385,11 +3505,12 @@ impl App {
         .collect();
     }
 
-    fn draw_editor_list_picker(&mut self, frame: &mut Frame<'_>, area: Rect, language: Language) {
+    fn draw_editor_list_picker(&mut self, frame: &mut Frame<'_>, area: Rect, config: &Config) {
+        let language = config.language;
         let Screen::EditorListPicker { editor, picker } = &mut self.screen else {
             unreachable!()
         };
-        let _ = draw_editor(frame, area, editor, &self.lists, language);
+        let _ = draw_editor(frame, area, editor, &self.lists, config, self.today);
         self.mouse_targets = draw_list_popup(
             frame,
             area,
@@ -3447,31 +3568,49 @@ impl App {
             frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }), area);
             return;
         }
-        let layout = match self.view {
-            View::History(_) => GroupLayout::History,
-            View::Trash => GroupLayout::Trash,
-            View::Planned | View::List(_) => GroupLayout::Planned,
-        };
-        let groups = group_rows(
-            &self.visible,
-            &|task| self.is_held(task.id),
-            layout,
-            self.today,
-            language,
-        );
+        let layout = self.group_layout();
+        let groups = self.groups(language);
         let mut rows = Vec::new();
         let mut row_tasks = Vec::new();
         let mut row_links = Vec::new();
+        let mut collapsed = BTreeSet::new();
         for group in &groups {
             let (heading_style, row_style) = group_styles(layout, &group.key);
             if let Some(label) = &group.label {
-                // The heading counts the rows displayed under it, held rows included.
+                let first = group.rows[0].index;
+                let folded = self.folded_rows.get(&self.visible[first].id);
+                let mut label = if let Some(count) = folded {
+                    collapsed.insert(rows.len());
+                    if self.selection == first {
+                        self.list_state.select(Some(rows.len()));
+                    }
+                    format!("+ {label} ({count})")
+                } else {
+                    format!("{label} ({})", group.rows.len())
+                };
+                let date = if history {
+                    self.visible[first].status_changed_on
+                } else {
+                    self.visible[first].due
+                };
+                if group.key.as_bytes().first().is_some_and(u8::is_ascii_digit)
+                    && let Some(date) = date
+                    && (date - self.today).num_days().abs() > 1
+                {
+                    label.push_str(&format!(
+                        " · {}",
+                        calendar::distance(date, self.today, language)
+                    ));
+                }
                 rows.push(ListItem::new(Line::from(Span::styled(
-                    format!("{label} ({})", group.rows.len()),
+                    label,
                     heading_style,
                 ))));
                 row_tasks.push(None);
                 row_links.push(None);
+                if folded.is_some() {
+                    continue;
+                }
             }
             for row in &group.rows {
                 let index = row.index;
@@ -3501,8 +3640,13 @@ impl App {
                 } else {
                     String::new()
                 };
-                let text = format!("{marker} {list_label}{title}{date}");
-                let title_start = marker.len() + 1 + list_label.len();
+                let mark = if self.marks.contains_key(&task.id) {
+                    "* "
+                } else {
+                    ""
+                };
+                let text = format!("{mark}{marker} {list_label}{title}{date}");
+                let title_start = mark.len() + marker.len() + 1 + list_label.len();
                 let links: Vec<_> = find_links(&title)
                     .into_iter()
                     .map(|link| title_start + link.start..title_start + link.end)
@@ -3553,18 +3697,20 @@ impl App {
                 Links::new(&text, links).mark(frame.buffer_mut(), row, 0, plain_glyphs(&text));
             }
         }
-        let mut displayed_tasks = 0;
+        let mut selectable_rows = 0;
         for (row, source_row) in viewport.iter().enumerate() {
-            if let Some(index) = row_tasks[*source_row] {
-                displayed_tasks += 1;
+            if collapsed.contains(source_row) {
+                selectable_rows += 1;
+            } else if let Some(index) = row_tasks[*source_row] {
+                selectable_rows += 1;
                 self.mouse_targets.push((
                     Rect::new(area.x, area.y + row as u16, area.width, 1),
                     MouseTarget::Row(index),
                 ));
             }
         }
-        // A page is the number of task rows on screen, not counting headings.
-        self.page_rows = displayed_tasks.max(1);
+        // Each collapsed group takes one navigation stop.
+        self.page_rows = selectable_rows.max(1);
     }
 }
 
@@ -3777,8 +3923,10 @@ fn draw_editor(
     area: Rect,
     editor: &TaskEditor,
     lists: &[TaskList],
-    language: Language,
+    config: &Config,
+    today: NaiveDate,
 ) -> Vec<(Rect, MouseTarget)> {
+    let language = config.language;
     // Description takes the remaining height. The other fields are one line each.
     let rows = Layout::vertical(FIELD_ORDER.map(|index| {
         if index == DESCRIPTION {
@@ -3802,7 +3950,11 @@ fn draw_editor(
         } else if index == LIST {
             let block = Block::default()
                 .borders(Borders::TOP | Borders::BOTTOM)
-                .title(tr(language, key))
+                .title(format!(
+                    "{}  {}",
+                    tr(language, key),
+                    config.keys_for(Action::PickList)
+                ))
                 .border_style(Style::default().fg(if editor.active == LIST {
                     Color::Cyan
                 } else {
@@ -3817,13 +3969,33 @@ fn draw_editor(
             frame.render_widget(Paragraph::new(name).block(block), area);
             (inner, 0, 0)
         } else if index == DUE {
-            draw_input_placeholder(
+            let value = parse_editor_date(&editor.fields[DUE].text, today);
+            let color = match value {
+                Err(_) => Color::Red,
+                _ if editor.active == DUE => Color::Cyan,
+                _ => Color::DarkGray,
+            };
+            let hint = match value {
+                Ok(Some(date)) => calendar::preview_label(date, today, language),
+                Ok(None) => tr(language, "due_format_hint").to_owned(),
+                Err(_) => format!(
+                    "{} · {}",
+                    tr(language, "invalid_date"),
+                    tr(language, "due_format_hint")
+                ),
+            };
+            draw_input_bordered(
                 frame,
                 area,
-                &format!("{}  {}", tr(language, key), tr(language, "due_format_hint")),
+                &format!(
+                    "{}  {}  {hint}",
+                    tr(language, key),
+                    config.keys_for(Action::PickDate)
+                ),
                 &editor.fields[index],
                 index == editor.active,
                 Some(tr(language, "undated")),
+                color,
             )
         } else {
             let (inner, scroll_row, scroll_column) = draw_input(
@@ -3973,6 +4145,17 @@ fn draw_text_selection(
             );
         }
     }
+}
+
+fn centered(area: Rect, width: u16, height: u16) -> Rect {
+    let width = width.min(area.width);
+    let height = height.min(area.height);
+    Rect::new(
+        area.x + (area.width - width) / 2,
+        area.y + (area.height - height) / 2,
+        width,
+        height,
+    )
 }
 
 fn draw_language_picker(frame: &mut Frame<'_>, area: Rect, selected: Language, language: Language) {
@@ -4293,6 +4476,10 @@ fn help_sections(config: &Config, origin: HelpOrigin) -> Vec<(&'static str, Vec<
     }
     editor_entries.extend([
         action(Action::Discard),
+        action(Action::PickList),
+        action(Action::PickDate),
+        builtin("h/l · j/k".into(), "calendar_help"),
+        builtin("+3 · +2w · fri".into(), "calendar_dates"),
         action(Action::NextField),
         action(Action::PreviousField),
         builtin(
@@ -4321,6 +4508,13 @@ fn help_sections(config: &Config, origin: HelpOrigin) -> Vec<(&'static str, Vec<
                 Action::PageUp,
                 Action::PageDown,
                 Action::Open,
+                Action::EditTitle,
+                Action::Plan,
+                Action::Mark,
+                Action::Repeat,
+                Action::Fold,
+                Action::Commands,
+                Action::NewRelated,
                 Action::NewTask,
                 Action::Filter,
                 Action::Lists,
@@ -4737,6 +4931,8 @@ mod tests {
             .map(|cell| cell.symbol())
             .collect()
     }
+
+    mod keyboard_planning;
 
     #[test]
     fn action_message_expires_at_five_seconds_without_input() {
@@ -8481,7 +8677,18 @@ mod tests {
                                 } else {
                                     ordinary_group_label(first, today(), language)
                                 };
-                                assert_eq!(row_text(0).trim(), format!("{label} (6)"));
+                                let date = if matches!(view, View::History(_)) {
+                                    first.status_changed_on
+                                } else {
+                                    first.due
+                                }
+                                .unwrap();
+                                let suffix = if (date - today()).num_days().abs() > 1 {
+                                    format!(" · {}", calendar::distance(date, today(), language))
+                                } else {
+                                    String::new()
+                                };
+                                assert_eq!(row_text(0).trim(), format!("{label} (6){suffix}"));
                                 assert_eq!(buffer[(2, 0)].fg, Color::Yellow);
                                 assert!(!buffer[(2, 0)].modifier.contains(Modifier::BOLD));
                                 assert!(app.mouse_targets.iter().all(|(rect, _)| rect.y != 0));
@@ -8561,7 +8768,7 @@ mod tests {
         ];
         for (days, count) in [(2, 2), (3, 1), (30, 1)] {
             expected.push(format!(
-                "{} ({count})",
+                "{} ({count}) · in {days} days",
                 date_label(today() + chrono::Duration::days(days), Language::En)
             ));
         }

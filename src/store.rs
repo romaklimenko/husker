@@ -57,6 +57,66 @@ pub enum TaskPurgeOutcome {
     NotInTrash,
 }
 
+/// One field to replace, with exact status timestamps for undo.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TaskEdit {
+    Due(Option<NaiveDate>),
+    List(i64),
+    Status(Status, Option<NaiveDate>, Option<DateTime<Utc>>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TaskChange {
+    pub id: i64,
+    pub version: i64,
+    pub edit: TaskEdit,
+}
+
+impl TaskEdit {
+    fn previous(self, task: &Task) -> Self {
+        match self {
+            Self::Due(_) => Self::Due(task.due),
+            Self::List(_) => Self::List(task.list_id),
+            Self::Status(..) => {
+                Self::Status(task.status, task.status_changed_on, task.status_changed_at)
+            }
+        }
+    }
+
+    fn write(self, connection: &Connection, task: &Task) -> Result<()> {
+        let (id, version) = (task.id, task.version);
+        let count = match self {
+            Self::Due(due) => connection.execute(
+                "UPDATE tasks SET due = ?1, version = version + 1 WHERE id = ?2 AND version = ?3",
+                params![due.map(|date| date.to_string()), id, version],
+            )?,
+            Self::List(list_id) => {
+                require_list(connection, list_id)?;
+                connection.execute(
+                    "UPDATE tasks SET list_id = ?1, version = version + 1 WHERE id = ?2 AND version = ?3",
+                    params![list_id, id, version],
+                )?
+            }
+            Self::Status(status, date, instant) => connection.execute(
+                "UPDATE tasks SET status = ?1, status_changed_on = ?2, status_changed_at = ?3,
+                     version = version + 1 WHERE id = ?4 AND version = ?5",
+                params![
+                    status.as_str(),
+                    date.map(|day| day.to_string()),
+                    instant.map(|time| time.to_rfc3339()),
+                    id,
+                    version
+                ],
+            )?,
+        };
+        ensure!(
+            count == 1,
+            "Task {id} changed in another process. Reload it before saving."
+        );
+        Ok(())
+    }
+}
+
 pub struct Store {
     connection: Connection,
     list_scope: Option<i64>,
@@ -459,6 +519,40 @@ impl Store {
         Ok(task)
     }
 
+    /// Apply a selection in one transaction. Each returned change undoes one write.
+    pub(crate) fn change_tasks(&mut self, changes: &[TaskChange]) -> Result<Vec<TaskChange>> {
+        self.require_writable()?;
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut undo = Vec::new();
+        for &TaskChange { id, version, edit } in changes {
+            let stored = find_task(&transaction, id, self.list_scope)?;
+            require_version(&stored, version)?;
+            ensure!(
+                !stored.deleted,
+                "Tasks in Trash cannot be changed together."
+            );
+            if let TaskEdit::List(destination) = edit {
+                require_destination(self.list_scope, destination)?;
+            }
+            let previous = edit.previous(&stored);
+            if previous == edit
+                || matches!(edit, TaskEdit::Status(Status::Done, ..) if stored.status == Status::Done)
+            {
+                continue;
+            }
+            edit.write(&transaction, &stored)?;
+            undo.push(TaskChange {
+                id,
+                version: version + 1,
+                edit: previous,
+            });
+        }
+        transaction.commit()?;
+        Ok(undo)
+    }
+
     pub fn set_due(&mut self, id: i64, version: i64, due: Option<NaiveDate>) -> Result<Task> {
         self.require_writable()?;
         let transaction = self
@@ -470,10 +564,7 @@ impl Store {
             transaction.commit()?;
             return Ok(stored);
         }
-        transaction.execute(
-            "UPDATE tasks SET due = ?1, version = version + 1 WHERE id = ?2 AND version = ?3",
-            params![due.map(|date| date.to_string()), id, version],
-        )?;
+        TaskEdit::Due(due).write(&transaction, &stored)?;
         let task = find_task(&transaction, id, self.list_scope)?;
         transaction.commit()?;
         Ok(task)
@@ -491,11 +582,7 @@ impl Store {
             transaction.commit()?;
             return Ok(stored);
         }
-        require_list(&transaction, list_id)?;
-        transaction.execute(
-            "UPDATE tasks SET list_id = ?1, version = version + 1 WHERE id = ?2 AND version = ?3",
-            params![list_id, id, version],
-        )?;
+        TaskEdit::List(list_id).write(&transaction, &stored)?;
         let task = find_task(&transaction, id, self.list_scope)?;
         transaction.commit()?;
         Ok(task)
@@ -519,17 +606,8 @@ impl Store {
             Status::Open => (None, None),
             _ => (status_changed_on, status_changed_at),
         };
-        transaction.execute(
-            "UPDATE tasks SET status = ?1, status_changed_on = ?2, status_changed_at = ?3,
-                 version = version + 1 WHERE id = ?4 AND version = ?5",
-            params![
-                status.as_str(),
-                status_changed_on.map(|date| date.to_string()),
-                status_changed_at.map(|instant| instant.to_rfc3339()),
-                id,
-                version
-            ],
-        )?;
+        TaskEdit::Status(status, status_changed_on, status_changed_at)
+            .write(&transaction, &stored)?;
         let task = find_task(&transaction, id, self.list_scope)?;
         transaction.commit()?;
         Ok(task)
@@ -577,17 +655,8 @@ impl Store {
             today,
             now,
         );
-        transaction.execute(
-            "UPDATE tasks SET status = ?1, status_changed_on = ?2, status_changed_at = ?3,
-                 version = version + 1 WHERE id = ?4 AND version = ?5",
-            params![
-                status.as_str(),
-                status_changed_on.map(|date| date.to_string()),
-                status_changed_at.map(|instant| instant.to_rfc3339()),
-                id,
-                version
-            ],
-        )?;
+        TaskEdit::Status(status, status_changed_on, status_changed_at)
+            .write(&transaction, &stored)?;
         let task = find_task(&transaction, id, self.list_scope)?;
         transaction.commit()?;
         Ok(task)
@@ -992,6 +1061,46 @@ mod tests {
 
     fn memory_store() -> Store {
         Store::open(Path::new(":memory:")).unwrap()
+    }
+
+    #[test]
+    fn change_tasks_rolls_back_stale_writes_and_undo() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("tasks.db");
+        let mut store = Store::open(&path).unwrap();
+        let mut other = Store::open(&path).unwrap();
+        let first = store.create_task(&input("First")).unwrap();
+        let last = store.create_task(&input("Last")).unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 12, 29).unwrap();
+        let mut changes = [&first, &last].map(|task| TaskChange {
+            id: task.id,
+            version: task.version,
+            edit: TaskEdit::Due(Some(today)),
+        });
+        let changed = other.set_due(last.id, last.version, Some(today)).unwrap();
+        assert!(store.change_tasks(&changes).is_err());
+        assert_eq!(store.task(first.id).unwrap(), first);
+        changes[1].version = changed.version;
+        let undo = store.change_tasks(&changes).unwrap();
+        assert_eq!(undo.len(), 1);
+        assert_eq!(store.task(last.id).unwrap(), changed);
+        store.change_tasks(&undo).unwrap();
+        assert_eq!(store.task(first.id).unwrap().due, None);
+        let work = store.create_list("Work").unwrap();
+        for change in &mut changes {
+            change.version = store.task(change.id).unwrap().version;
+            change.edit = TaskEdit::List(work.id);
+        }
+        let undo = store.change_tasks(&changes).unwrap();
+        let before = store.task(first.id).unwrap();
+        other.set_deleted(last.id, undo[1].version, true).unwrap();
+        assert!(store.change_tasks(&undo).is_err());
+        assert_eq!(store.task(first.id).unwrap(), before);
+        let mut scoped = Store::open_for_mcp(&path, Some("Work"), false).unwrap();
+        assert!(scoped.change_tasks(&undo[..1]).is_err());
+        let mut readonly = Store::open_for_mcp(&path, None, true).unwrap();
+        assert!(readonly.change_tasks(&undo[..1]).is_err());
+        assert_eq!(store.task(first.id).unwrap(), before);
     }
 
     fn tasks_without_recorded_times(connection: &Connection) -> Vec<Task> {

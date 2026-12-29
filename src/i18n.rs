@@ -34,6 +34,40 @@ impl fmt::Display for Language {
     }
 }
 
+pub(crate) fn month_name(language: Language, month: u32) -> &'static str {
+    let names = match language {
+        Language::En => [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ],
+        Language::Da => [
+            "januar",
+            "februar",
+            "marts",
+            "april",
+            "maj",
+            "juni",
+            "juli",
+            "august",
+            "september",
+            "oktober",
+            "november",
+            "december",
+        ],
+    };
+    names[month as usize - 1]
+}
+
 pub fn tr(language: Language, key: &str) -> &'static str {
     let (english, danish) = match key {
         "lists" => ("Lists", "Lister"),
@@ -387,6 +421,56 @@ pub fn tr(language: Language, key: &str) -> &'static str {
             "Empty Trash from the Trash entry",
             "Tøm papirkurven fra punktet Papirkurv",
         ),
+        "calendar_weekdays" => ("Mo  Tu  We  Th  Fr  Sa  Su", "Ma  Ti  On  To  Fr  Lø  Sø"),
+        "calendar_help" => ("Day / week in calendar", "Dag / uge i kalenderen"),
+        "calendar_dates" => ("Days, weeks or weekday", "Dage, uger eller ugedag"),
+        "action_plan" => ("Plan a task", "Planlæg en opgave"),
+        "action_edit_title" => ("Edit title", "Rediger titel"),
+        "action_new_related" => (
+            "New task with same list and date",
+            "Ny opgave med samme liste og dato",
+        ),
+        "action_mark" => ("Mark or unmark a task", "Markér eller fjern markering"),
+        "action_repeat" => ("Repeat date or move", "Gentag dato eller flytning"),
+        "action_fold" => ("Collapse or expand group", "Skjul eller vis gruppen"),
+        "action_commands" => ("Search commands", "Søg i kommandoer"),
+        "action_pick_date" => ("Open calendar", "Åbn kalender"),
+        "action_pick_list" => ("Choose draft list", "Vælg liste til kladde"),
+        "plan_short" => ("Plan", "Planlæg"),
+        "mark_short" => ("Mark", "Markér"),
+        "commands_short" => ("Commands", "Kommandoer"),
+        "hidden_marks" => (
+            "Some marked tasks are hidden. Clear the marks and select again.",
+            "Nogle markerede opgaver er skjult. Fjern markeringerne og vælg igen.",
+        ),
+        "review_date" => (
+            "The day changed. Check the date before applying.",
+            "Dagen er skiftet. Kontrollér datoen, før du vælger.",
+        ),
+        "selection_changed" => (
+            "Selection changed. Choose the command again.",
+            "Valget er ændret. Vælg kommandoen igen.",
+        ),
+        "no_commands" => ("No matching commands", "Ingen matchende kommandoer"),
+        "marked" => ("Marked", "Markeret"),
+        "clear_marks" => ("Clear marks", "Fjern markeringer"),
+        "finish_marks" => ("Clear the marks first.", "Fjern markeringerne først."),
+        "tasks_changed" => ("Tasks changed", "Ændrede opgaver"),
+        "no_repeat" => (
+            "No date or move to repeat.",
+            "Ingen dato eller flytning at gentage.",
+        ),
+        "date_examples" => (
+            "Type +3, +2w, fri or a date",
+            "Skriv +3, +2w, fri eller en dato",
+        ),
+        "calendar_moves" => ("h/l Day  j/k Week", "h/l Dag  j/k Uge"),
+        "calendar_presets" => (
+            "t Today  T Tomorrow  w Monday  x Clear",
+            "t I dag  T I morgen  w Mandag  x Ryd",
+        ),
+        "in_days" => ("in {} days", "om {} dage"),
+        "days_ago" => ("{} days ago", "for {} dage siden"),
         "action_up" => ("Move up", "Gå op"),
         "action_down" => ("Move down", "Gå ned"),
         "action_first" => (
@@ -506,6 +590,9 @@ fn danish_error(message: &str) -> String {
         }
         "Select two different tasks to reorder." => {
             "Vælg to forskellige opgaver for at ændre rækkefølgen."
+        }
+        "Tasks in Trash cannot be changed together." => {
+            "Opgaver i papirkurven kan ikke ændres samlet."
         }
         "Tasks in Trash cannot be reordered." => "Opgaver i papirkurven kan ikke ændre rækkefølge.",
         "Reorder tasks within the same date or undated group." => {

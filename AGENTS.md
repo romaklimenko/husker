@@ -84,6 +84,9 @@ are legacy notes. Do not import or delete their contents unless the user asks.
   grouping tests. Do not infer elapsed hours from a date.
 - Keep UI strings in English and Danish catalogs. Stable CLI tokens and JSON
   fields stay in English.
+- Keep terminal navigation and rendering in `src/ui.rs`. Calendar, command
+  search, and multi-task selection live in `src/ui/`. Test their interactions
+  in `src/ui/tests/keyboard_planning.rs` with a temporary profile.
 - Read terminal events through `Input` in `src/input.rs`. It joins the
   Esc-prefixed arrow keys of terminals such as Terminal.app into Alt+arrow.
   A direct `crossterm::event::read` would overtake the events that `Input`
